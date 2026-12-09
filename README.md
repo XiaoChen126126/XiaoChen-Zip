@@ -21,10 +21,16 @@ v1.4 起支持四种界面语言：简体中文 / 繁體中文 / English / 日�
 | `XiaoChen-Zip-standalone-signed.exe` | 免安装单文件版，已签名 |
 | `XiaoChen-Zip-v1.4-Setup.exe` | 安装包，未签名 |
 | `XiaoChen-Zip-standalone.exe` | 免安装单文件版，未签名 |
+| `XiaoChen-Zip-v1.4-Install-Helper-signed.exe` | 一键安装助手，已签名（自动找本地安装包，没有就从镜像下载再装） |
+| `XiaoChen-Zip-v1.4-Install-Helper.bat` | 安装助手的 bat 原文（bat 不能签名，见下） |
 | `XiaoChen-Zip-UserGuide.txt` | 中文使用说明 |
 | `XiaoChen-Zip-CodeSigning.cer` | 签名用的自签证书（可选装进信任列表） |
 
 装到 `C:\Program Files\XiaoChen Zip`，带开始菜单快捷方式。
+
+安装助手是给「Release 网页打不开、只想双击就跑」的场景用的：`.bat` 是纯文本脚本，Windows 的代码签名只支持 exe/dll 这类程序文件，
+直接给 bat 签名会报 `0x80070032`，所以同一份脚本另做了一个把脚本原样嵌进去的小 exe 并签名，双击即可。
+两个文件里的脚本内容逐字节相同，用 `-signed.exe` 的好处是能用签名确认脚本没被人改过。
 
 ## 界面语言
 

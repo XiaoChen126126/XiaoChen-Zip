@@ -8,6 +8,14 @@
 
 ![格式选择](docs/format-menu.png)
 
+## 下载
+
+不想自己编译的话，直接去 [Releases](https://github.com/XiaoChen126126/XiaoChen-Zip/releases/latest) 下载：
+
+- `XiaoChen-Zip-v1.3-Setup.exe` —— 安装包，装到 `C:\Program Files\XiaoChen Zip`，带开始菜单快捷方式
+- `XiaoChen-Zip-standalone.exe` —— 免安装单文件版，双击就能用
+- `XiaoChen-Zip-UserGuide.txt` —— 中文使用说明
+
 ## 功能
 
 **压缩：7 种格式**

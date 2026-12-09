@@ -12,11 +12,19 @@ v1.4 起支持四种界面语言：简体中文 / 繁體中文 / English / 日�
 
 ## 下载
 
-不想自己编译的话，直接去 [Releases](https://github.com/XiaoChen126126/XiaoChen-Zip/releases/latest) 下载：
+不想自己编译的话，直接去 [Releases](https://github.com/XiaoChen126126/XiaoChen-Zip/releases/latest) 下载。
+同一份代码打了两套，功能完全一样，区别只在于有没有数字签名：
 
-- `XiaoChen-Zip-v1.4-Setup.exe` —— 安装包（安装界面可选四种语言），装到 `C:\Program Files\XiaoChen Zip`，带开始菜单快捷方式
-- `XiaoChen-Zip-standalone.exe` —— 免安装单文件版，双击就能用
-- `XiaoChen-Zip-UserGuide.txt` —— 中文使用说明
+| 文件 | 说明 |
+| --- | --- |
+| `XiaoChen-Zip-v1.4-Setup-signed.exe` | 安装包，已签名 |
+| `XiaoChen-Zip-standalone-signed.exe` | 免安装单文件版，已签名 |
+| `XiaoChen-Zip-v1.4-Setup.exe` | 安装包，未签名 |
+| `XiaoChen-Zip-standalone.exe` | 免安装单文件版，未签名 |
+| `XiaoChen-Zip-UserGuide.txt` | 中文使用说明 |
+| `XiaoChen-Zip-CodeSigning.cer` | 签名用的自签证书（可选装进信任列表） |
+
+装到 `C:\Program Files\XiaoChen Zip`，带开始菜单快捷方式。
 
 ## 界面语言
 

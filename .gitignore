@@ -1,0 +1,30 @@
+# 编译输出
+x64/
+Debug/
+Release/
+obj/
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.tlog
+*.idb
+ipch/
+
+# Visual Studio 本机设置
+.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
+
+# 打包产物：安装包由 Inno Setup 从源码现生成，不进版本库
+安装包/*.exe
+安装包/Output/
+
+# 系统临时文件
+Thumbs.db
+desktop.ini
+*.tmp
+*.log

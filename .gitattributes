@@ -1,0 +1,9 @@
+# 文本文件统一按 LF 存储，检出时 Windows 上用 CRLF
+* text=auto
+
+# 明确标记为二进制，避免被当成文本处理
+*.png binary
+*.ico binary
+*.exe binary
+*.zip binary
+*.7z binary

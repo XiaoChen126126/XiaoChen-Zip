@@ -39,6 +39,202 @@ using std::wstring;
 using std::vector;
 using u64 = unsigned long long;
 
+// ---------------------------------------------------------------- 多语言
+//
+// 界面上的中文文案都以原文作为 key，运行时按当前语言查表换成对应文字。
+// 查不到就原样返回中文，不至于出现空白按钮。
+
+enum Lang { LANG_ZH_CN = 0, LANG_ZH_TW, LANG_EN, LANG_JA, LANG_COUNT };
+
+struct TrRow
+{
+    const wchar_t* zh;   // 简体中文原句（key）
+    const wchar_t* tw;   // 繁體中文
+    const wchar_t* en;   // English
+    const wchar_t* ja;   // 日本語
+};
+
+static const TrRow kTr[] =
+{
+    // ---- 主窗口
+    { L"轻量压缩工具 · 拖进来就能压", L"輕量壓縮工具 · 拖進來就能壓", L"Lightweight archiver · just drop it in", L"軽量アーカイバ · ドロップして圧縮" },
+    { L"设置", L"設定", L"Settings", L"設定" },
+    { L"把文件或文件夹拖到这里", L"把檔案或資料夾拖到這裡", L"Drop files or folders here", L"ここにファイルやフォルダをドロップ" },
+    { L"zip / 7z / rar / tar / gz / xz / exe 自解压包都能拖进来", L"zip / 7z / rar / tar / gz / xz / exe 自解壓包都能拖進來", L"zip / 7z / rar / tar / gz / xz / self-extracting exe all work", L"zip / 7z / rar / tar / gz / xz / 自己解凍 exe も対応" },
+    { L"已选择文件夹：", L"已選擇資料夾：", L"Folder selected: ", L"選択中のフォルダ: " },
+    { L"已选择文件：", L"已選擇檔案：", L"File selected: ", L"選択中のファイル: " },
+    { L"＋ 选择文件", L"＋ 選擇檔案", L"＋ Choose file", L"＋ ファイルを選択" },
+    { L"＋ 选择文件夹", L"＋ 選擇資料夾", L"＋ Choose folder", L"＋ フォルダを選択" },
+    { L"压缩为 ", L"壓縮為 ", L"Compress to ", L"圧縮: " },
+    { L"解压到文件夹", L"解壓到資料夾", L"Extract", L"展開" },
+    { L"查看内容", L"檢視內容", L"Contents", L"内容を見る" },
+    { L"修复压缩包", L"修復壓縮包", L"Repair", L"修復" },
+    { L"打开位置", L"開啟位置", L"Open folder", L"場所を開く" },
+    { L"把文件或文件夹拖到窗口里，或点下面的按钮开始", L"把檔案或資料夾拖到視窗裡，或點下面的按鈕開始", L"Drop a file or folder into the window, or use a button below", L"ファイルやフォルダをドロップするか、下のボタンから始めてください" },
+    { L"已选择：", L"已選擇：", L"Selected: ", L"選択: " },
+    { L"请先选择或拖入一个文件／文件夹", L"請先選擇或拖入一個檔案／資料夾", L"Pick or drop a file / folder first", L"先にファイルかフォルダを選択してください" },
+    { L"正在压缩（%s）...", L"正在壓縮（%s）...", L"Compressing (%s)...", L"圧縮中（%s）..." },
+    { L"正在解压...", L"正在解壓...", L"Extracting...", L"展開中..." },
+    { L"正在修复...", L"正在修復...", L"Repairing...", L"修復中..." },
+    { L"正在读取压缩包...", L"正在讀取壓縮包...", L"Reading archive...", L"アーカイブを読み込み中..." },
+    { L"压缩格式已设为 %s，点蓝色按钮开始压缩", L"壓縮格式已設為 %s，點藍色按鈕開始壓縮", L"Format set to %s — press the blue button to start", L"形式を %s に設定。青いボタンで圧縮します" },
+    { L"还没有结果，先压缩或解压一次吧", L"還沒有結果，先壓縮或解壓一次吧", L"No result yet — compress or extract something first", L"まだ結果がありません。まず圧縮か展開を行ってください" },
+    { L"，点上面的按钮开始", L"，點上面的按鈕開始", L", press a button above to start", L"。上のボタンで開始してください" },
+    { L"完成，点「打开位置」就能找到结果", L"完成，點「開啟位置」就能找到結果", L"Done — use \"Open folder\" to find the result", L"完了。「場所を開く」で結果を確認できます" },
+    { L"出错了，详情见下方日志", L"出錯了，詳情見下方日誌", L"Something went wrong — see the log below", L"エラーが発生しました。下のログを確認してください" },
+    { L"就绪。拖入文件或文件夹，或用上面的按钮选择，然后点「压缩为 %s」。", L"就緒。拖入檔案或資料夾，或用上面的按鈕選擇，然後點「壓縮為 %s」。", L"Ready. Drop a file or folder, or use the buttons above, then press \"Compress to %s\".", L"準備完了。ファイルをドロップするか上のボタンで選び、「圧縮: %s」を押してください。" },
+
+    // ---- 文件对话框
+    { L"压缩包", L"壓縮包", L"Archives", L"アーカイブ" },
+    { L"所有文件", L"所有檔案", L"All files", L"すべてのファイル" },
+    { L"选择要处理的文件", L"選擇要處理的檔案", L"Choose a file", L"処理するファイルを選択" },
+    { L"选择要压缩的文件夹", L"選擇要壓縮的資料夾", L"Choose a folder to compress", L"圧縮するフォルダを選択" },
+    { L"选择压缩包的保存文件夹", L"選擇壓縮包的儲存資料夾", L"Choose the output folder", L"保存先フォルダを選択" },
+
+    // ---- 设置窗口
+    { L"这些选项保存在本机，下次打开依然有效", L"這些選項儲存在本機，下次開啟依然有效", L"Saved on this PC and remembered next time", L"この設定はこの PC に保存されます" },
+    { L"压缩", L"壓縮", L"Compression", L"圧縮" },
+    { L"输出", L"輸出", L"Output", L"出力" },
+    { L"语言", L"語言", L"Language", L"言語" },
+    { L"压缩强度", L"壓縮強度", L"Level", L"圧縮レベル" },
+    { L"存储", L"存儲", L"Store", L"無圧縮" },
+    { L"标准", L"標準", L"Standard", L"標準" },
+    { L"最大", L"最大", L"Maximum", L"最大" },
+    { L"压缩包保存位置", L"壓縮包儲存位置", L"Save archive to", L"保存先" },
+    { L"与源文件同目录", L"與來源檔案同目錄", L"Source folder", L"元と同じ場所" },
+    { L"指定文件夹", L"指定資料夾", L"Custom folder", L"指定フォルダ" },
+    { L"还没有选择文件夹，点右边「更改」", L"還沒有選擇資料夾，點右邊「更改」", L"No folder chosen yet — click \"Change\"", L"フォルダ未選択。「変更」を押してください" },
+    { L"更改", L"更改", L"Change", L"変更" },
+    { L"完成后自动打开结果位置", L"完成後自動開啟結果位置", L"Open the result when done", L"完了後に結果を開く" },
+    { L"恢复默认", L"恢復預設", L"Reset", L"初期化" },
+    { L"取消", L"取消", L"Cancel", L"キャンセル" },
+    { L"保存", L"儲存", L"Save", L"保存" },
+
+    // ---- zip 解析错误
+    { L"打不开这个文件：%s", L"打不開這個檔案：%s", L"Cannot open this file: %s", L"このファイルを開けません: %s" },
+    { L"文件太小，不是有效的 zip 压缩包。", L"檔案太小，不是有效的 zip 壓縮包。", L"File is too small to be a valid zip archive.", L"ファイルが小さすぎて有効な ZIP ではありません。" },
+    { L"没有找到 zip 目录结构，可能不是 zip 压缩包。", L"找不到 zip 目錄結構，可能不是 zip 壓縮包。", L"No zip directory found — this may not be a zip archive.", L"ZIP のディレクトリ構造が見つかりません。ZIP ではない可能性があります。" },
+    { L"这是 ZIP64 格式的压缩包，暂不支持查看目录。", L"這是 ZIP64 格式的壓縮包，暫不支援檢視目錄。", L"ZIP64 archives cannot be listed yet.", L"ZIP64 形式のため一覧表示は未対応です。" },
+    { L"压缩包是空的（没有任何文件）。", L"壓縮包是空的（沒有任何檔案）。", L"The archive is empty (no files).", L"アーカイブは空です（ファイルなし）。" },
+
+    // ---- 格式说明
+    { L"通用格式：Windows、手机、各种解压软件都能直接打开", L"通用格式：Windows、手機、各種解壓軟體都能直接開啟", L"Universal: opens on Windows, phones and most tools", L"汎用形式：Windows・スマホ・主要な解凍ソフトで開けます" },
+    { L"压缩率最高，同内容体积最小，主流解压工具都支持", L"壓縮率最高，同內容體積最小，主流解壓工具都支援", L"Best ratio, smallest size, widely supported", L"圧縮率が最高、最小サイズ。主要ツールが対応" },
+    { L"只打包不压缩，体积等于原文件，Linux/Mac 通用", L"只打包不壓縮，體積等於原檔案，Linux/Mac 通用", L"Packs only; size unchanged; common on Linux/macOS", L"圧縮せずにまとめるだけ。Linux/macOS で一般的" },
+    { L"Linux 上最常见，压缩率不错、速度快", L"Linux 上最常見，壓縮率不錯、速度快", L"Most common on Linux; good ratio and speed", L"Linux で最も一般的。圧縮率も速度も良好" },
+    { L"比 GZ 再小一点，压缩慢一点", L"比 GZ 再小一點，壓縮慢一點", L"Slightly smaller than GZ, a bit slower", L"GZ より少し小さく、少し遅い" },
+    { L"体积最小，压得最狠也最慢", L"體積最小，壓得最狠也最慢", L"Smallest output, strongest and slowest", L"最小サイズ。最も強く、最も遅い" },
+    { L"又快又小，新式格式，适合大文件", L"又快又小，新式格式，適合大檔案", L"Fast and small; modern choice for big files", L"速くて小さく、大きなファイル向き" },
+    { L"自解压 EXE", L"自解壓 EXE", L"Self-extracting EXE", L"自己解凍 EXE" },
+    { L"未知", L"未知", L"Unknown", L"不明" },
+
+    // ---- 压缩
+    { L"找不到这个路径：%s", L"找不到這個路徑：%s", L"Path not found: %s", L"パスが見つかりません: %s" },
+    { L"系统里找不到 tar.exe（Windows 10 1803 及以上才有），无法压缩。", L"系統裡找不到 tar.exe（Windows 10 1803 以上才有），無法壓縮。", L"tar.exe not found (needs Windows 10 1803 or newer) — cannot compress.", L"tar.exe が見つかりません（Windows 10 1803 以降が必要）。圧縮できません。" },
+    { L"正在压缩：%s", L"正在壓縮：%s", L"Compressing: %s", L"圧縮中: %s" },
+    { L"格式：%s    共 %s 个文件，%s", L"格式：%s    共 %s 個檔案，%s", L"Format: %s    %s files, %s", L"形式: %s    %s 個のファイル、%s" },
+    { L"提示：TAR 系列格式自带压缩，不支持「存储」档，已按标准强度压缩", L"提示：TAR 系列格式自帶壓縮，不支援「存儲」檔，已按標準強度壓縮", L"Note: TAR formats always compress; \"Store\" is ignored and Standard is used", L"注：TAR 系は常に圧縮されます。「無圧縮」は使えず標準で圧縮しました" },
+    { L"启动压缩引擎失败。", L"啟動壓縮引擎失敗。", L"Could not start the compression engine.", L"圧縮エンジンを起動できません。" },
+    { L"压缩失败，引擎返回码：%s", L"壓縮失敗，引擎傳回碼：%s", L"Compression failed, engine code: %s", L"圧縮に失敗しました。コード: %s" },
+    { L"压缩完成", L"壓縮完成", L"Compression done", L"圧縮完了" },
+    { L"输出：%s", L"輸出：%s", L"Output: %s", L"出力: %s" },
+    { L"原始 %s  →  压缩后 %s    耗时 %s", L"原始 %s  →  壓縮後 %s    耗時 %s", L"%s  →  %s    took %s", L"%s  →  %s    所要時間 %s" },
+    { L"节省了 %.1f%% 的空间", L"節省了 %.1f%% 的空間", L"Saved %.1f%% of the size", L"%.1f%% の容量を削減" },
+    { L"内容本身已高度压缩，体积几乎不变", L"內容本身已高度壓縮，體積幾乎不變", L"Content was already compressed — size barely changes", L"内容が既に圧縮済みのため、サイズはほとんど変わりません" },
+    { L"包内共 %s 个文件", L"包內共 %s 個檔案", L"%s files inside", L"中身は %s 個のファイル" },
+
+    // ---- 解压
+    { L"找不到这个压缩包：%s", L"找不到這個壓縮包：%s", L"Archive not found: %s", L"アーカイブが見つかりません: %s" },
+    { L"系统里找不到 tar.exe（Windows 10 1803 及以上才有），无法解压。", L"系統裡找不到 tar.exe（Windows 10 1803 以上才有），無法解壓。", L"tar.exe not found (needs Windows 10 1803 or newer) — cannot extract.", L"tar.exe が見つかりません（Windows 10 1803 以降が必要）。展開できません。" },
+    { L"正在解压：%s（%s）", L"正在解壓：%s（%s）", L"Extracting: %s (%s)", L"展開中: %s（%s）" },
+    { L"启动解压引擎失败。", L"啟動解壓引擎失敗。", L"Could not start the extraction engine.", L"展開エンジンを起動できません。" },
+    { L"解压失败，引擎返回码：%s", L"解壓失敗，引擎傳回碼：%s", L"Extraction failed, engine code: %s", L"展開に失敗しました。コード: %s" },
+    { L"解压完成", L"解壓完成", L"Extraction done", L"展開完了" },
+    { L"输出目录：%s", L"輸出目錄：%s", L"Output folder: %s", L"出力先: %s" },
+    { L"已展开 %s 个文件", L"已展開 %s 個檔案", L"%s files extracted", L"%s 個のファイルを展開しました" },
+    { L"耗时 %.2f 秒", L"耗時 %.2f 秒", L"took %.2f s", L"所要時間 %.2f 秒" },
+    { L"%.2f 秒", L"%.2f 秒", L"%.2f s", L"%.2f 秒" },
+
+    // ---- 查看
+    { L"系统里找不到 tar.exe，无法读取这个格式。", L"系統裡找不到 tar.exe，無法讀取這個格式。", L"tar.exe not found — cannot read this format.", L"tar.exe が見つかりません。この形式は読めません。" },
+    { L"读不出来：这个包可能已经损坏，或者格式不被支持。", L"讀不出來：這個包可能已經損壞，或者格式不被支援。", L"Cannot read it: the archive may be damaged or unsupported.", L"読み取れません。破損しているか、未対応の形式です。" },
+    { L"可以试试「修复压缩包」，把还能读出来的内容抢救出来。", L"可以試試「修復壓縮包」，把還能讀出來的內容搶救出來。", L"Try \"Repair\" to rescue whatever is still readable.", L"「修復」で読み出せる内容を救出できます。" },
+    { L"压缩包：%s（%s）", L"壓縮包：%s（%s）", L"Archive: %s (%s)", L"アーカイブ: %s（%s）" },
+    { L"%s 个文件、%s 个目录", L"%s 個檔案、%s 個目錄", L"%s files, %s folders", L"%s 個のファイル、%s 個のフォルダ" },
+    { L"... 还有 %s 项未显示", L"... 還有 %s 項未顯示", L"... %s more not shown", L"... 他に %s 件あります" },
+    { L"   [目录]", L"   [目錄]", L"   [folder]", L"   [フォルダ]" },
+    { L"压缩后合计 %s    （该格式不记录逐项大小，只有 ZIP 能算压缩率）", L"壓縮後合計 %s    （該格式不記錄逐項大小，只有 ZIP 能算壓縮率）", L"Packed total %s    (this format stores no per-file sizes)", L"圧縮後合計 %s    （この形式は個別サイズを記録しません）" },
+    { L"压缩包：%s", L"壓縮包：%s", L"Archive: %s", L"アーカイブ: %s" },
+    { L"  %-40s   [目录]", L"  %-40s   [目錄]", L"  %-40s   [folder]", L"  %-40s   [フォルダ]" },
+    { L"原始合计 %s    压缩后合计 %s", L"原始合計 %s    壓縮後合計 %s", L"Original %s    packed %s", L"元 %s    圧縮後 %s" },
+    { L"压缩率：节省 %.1f%% 的空间", L"壓縮率：節省 %.1f%% 的空間", L"Ratio: saved %.1f%% of the size", L"圧縮率: %.1f%% の容量を削減" },
+    { L"压缩率：体积几乎不变", L"壓縮率：體積幾乎不變", L"Ratio: size barely changes", L"圧縮率: サイズはほぼ変わらず" },
+
+    // ---- 修复
+    { L"这是个文件夹，不是压缩包。", L"這是個資料夾，不是壓縮包。", L"That is a folder, not an archive.", L"これはフォルダで、アーカイブではありません。" },
+    { L"系统里找不到 tar.exe，无法修复。", L"系統裡找不到 tar.exe，無法修復。", L"tar.exe not found — cannot repair.", L"tar.exe が見つかりません。修復できません。" },
+    { L"正在扫描：%s（%s）", L"正在掃描：%s（%s）", L"Scanning: %s (%s)", L"スキャン中: %s（%s）" },
+    { L"能读出来的内容会被重新打包成一个新的 ZIP", L"能讀出來的內容會被重新打包成一個新的 ZIP", L"Whatever is readable will be packed into a new ZIP", L"読み出せた内容は新しい ZIP にまとめます" },
+    { L"启动解包引擎失败。", L"啟動解包引擎失敗。", L"Could not start the unwrapping engine.", L"取り出しエンジンを起動できません。" },
+    { L"这个包里没有任何能读出来的内容", L"這個包裡沒有任何能讀出來的內容", L"Nothing readable inside this archive", L"このアーカイブから読み出せる内容がありません" },
+    { L"可能是包损坏得太厉害，或者它是加密压缩包（加密内容无法这样抢救）", L"可能是包損壞得太厲害，或者它是加密壓縮包（加密內容無法這樣搶救）", L"It may be badly damaged, or it is encrypted (encrypted data cannot be rescued this way)", L"破損が激しいか、暗号化されています（暗号化内容は救出できません）" },
+    { L"抢救出的内容没法重新打包（可能磁盘空间不足）", L"搶救出的內容沒法重新打包（可能磁碟空間不足）", L"Could not repack the rescued data (maybe out of disk space)", L"救出した内容を再パックできません（空き容量不足の可能性）" },
+    { L"修复完成", L"修復完成", L"Repair done", L"修復完了" },
+    { L"救回 %s 个文件，合计 %s    用时 %s", L"救回 %s 個檔案，合計 %s    用時 %s", L"%s files rescued, %s    took %s", L"%s 個のファイルを救出、%s    所要時間 %s" },
+    { L"新压缩包：%s", L"新壓縮包：%s", L"New archive: %s", L"新しいアーカイブ: %s" },
+    { L"新包里共 %s 个文件", L"新包裡共 %s 個檔案", L"%s files in the new archive", L"新しいアーカイブに %s 個のファイル" },
+    { L"原包里有损坏的片段，读不出来的部分已跳过", L"原包裡有損壞的片段，讀不出來的部分已跳過", L"Parts of the source archive were damaged and skipped", L"元のアーカイブに破損箇所があり、読めない部分は飛ばしました" },
+    { L" 修复.zip", L" 修復.zip", L" (repaired).zip", L" 修復.zip" },
+
+    // ---- 命令行
+    { L"  XiaoChen Zip —— 多格式压缩工具", L"  XiaoChen Zip —— 多格式壓縮工具", L"  XiaoChen Zip — multi-format archiver", L"  XiaoChen Zip — マルチ形式アーカイバ" },
+    { L"  用法：", L"  用法：", L"  Usage:", L"  使い方:" },
+    { L"    XiaoChen Zip.exe                              打开图形界面", L"    XiaoChen Zip.exe                              開啟圖形介面", L"    XiaoChen Zip.exe                              open the window", L"    XiaoChen Zip.exe                              画面を開く" },
+    { L"    XiaoChen Zip.exe <文件或文件夹> [输出包]        直接压缩", L"    XiaoChen Zip.exe <檔案或資料夾> [輸出包]        直接壓縮", L"    XiaoChen Zip.exe <file or folder> [output]     compress", L"    XiaoChen Zip.exe <ファイルかフォルダ> [出力]  圧縮" },
+    { L"    XiaoChen Zip.exe -f <格式> <文件或文件夹>       指定格式压缩", L"    XiaoChen Zip.exe -f <格式> <檔案或資料夾>       指定格式壓縮", L"    XiaoChen Zip.exe -f <format> <file or folder>  compress with a format", L"    XiaoChen Zip.exe -f <形式> <ファイルかフォルダ>  形式を指定して圧縮" },
+    { L"    XiaoChen Zip.exe -x <压缩包> [目标目录]        直接解压", L"    XiaoChen Zip.exe -x <壓縮包> [目標目錄]        直接解壓", L"    XiaoChen Zip.exe -x <archive> [target folder]  extract", L"    XiaoChen Zip.exe -x <アーカイブ> [出力先]      展開" },
+    { L"    XiaoChen Zip.exe -l <压缩包>                  查看内容", L"    XiaoChen Zip.exe -l <壓縮包>                  檢視內容", L"    XiaoChen Zip.exe -l <archive>                 list contents", L"    XiaoChen Zip.exe -l <アーカイブ>              内容を見る" },
+    { L"    XiaoChen Zip.exe -r <压缩包>                  修复损坏的压缩包", L"    XiaoChen Zip.exe -r <壓縮包>                  修復損壞的壓縮包", L"    XiaoChen Zip.exe -r <archive>                 repair a damaged archive", L"    XiaoChen Zip.exe -r <アーカイブ>              破損アーカイブを修復" },
+    { L"  格式：zip 7z tar tgz(tar.gz) tbz2(tar.bz2) txz(tar.xz) tzst(tar.zst)", L"  格式：zip 7z tar tgz(tar.gz) tbz2(tar.bz2) txz(tar.xz) tzst(tar.zst)", L"  Formats: zip 7z tar tgz(tar.gz) tbz2(tar.bz2) txz(tar.xz) tzst(tar.zst)", L"  形式: zip 7z tar tgz(tar.gz) tbz2(tar.bz2) txz(tar.xz) tzst(tar.zst)" },
+    { L"不认识的格式：%s", L"不認識的格式：%s", L"Unknown format: %s", L"不明な形式: %s" },
+
+    // ---- 内部日志
+    { L"[设置] 已保存到 %s（回读 level=%s）", L"[設定] 已儲存到 %s（回讀 level=%s）", L"[settings] saved to %s (read back level=%s)", L"[設定] %s に保存（level=%s を確認）" },
+};
+static const int kTrCount = (int)(sizeof(kTr) / sizeof(kTr[0]));
+
+static Lang g_lang = LANG_ZH_CN;
+
+static const wchar_t* Tr(const wchar_t* zh)
+{
+    if (g_lang == LANG_ZH_CN || zh == nullptr) return zh;
+    for (int i = 0; i < kTrCount; ++i)
+        if (wcscmp(kTr[i].zh, zh) == 0)
+        {
+            if (g_lang == LANG_ZH_TW) return kTr[i].tw;
+            if (g_lang == LANG_EN)    return kTr[i].en;
+            return kTr[i].ja;
+        }
+    return zh;   // 没翻译就退回中文，总比空白好
+}
+
+// 把 %s 依次替换成参数，用来拼「格式：X 共 Y 个文件」这类句子
+static wstring FmtS(const wstring& fmt, const std::vector<wstring>& args)
+{
+    wstring out;
+    size_t a = 0;
+    for (size_t i = 0; i < fmt.size(); ++i)
+    {
+        if (fmt[i] == L'%' && i + 1 < fmt.size() && fmt[i + 1] == L's' && a < args.size())
+        {
+            out += args[a++];
+            ++i;
+        }
+        else out += fmt[i];
+    }
+    return out;
+}
+
 // ---------------------------------------------------------------- 输出通道
 
 static HANDLE gOut = INVALID_HANDLE_VALUE;
@@ -316,7 +512,7 @@ static bool ReadZipInfo(const fs::path& zip, ZipInfo& info, wstring& err)
     std::ifstream f(zip.wstring(), std::ios::binary);
     if (!f)
     {
-        err = L"打不开这个文件：" + zip.wstring();
+        err = FmtS(Tr(L"打不开这个文件：%s"), { zip.wstring() });
         return false;
     }
 
@@ -324,7 +520,7 @@ static bool ReadZipInfo(const fs::path& zip, ZipInfo& info, wstring& err)
     std::streamoff endPos = f.tellg();
     if (endPos < 22)
     {
-        err = L"文件太小，不是有效的 zip 压缩包。";
+        err = Tr(L"文件太小，不是有效的 zip 压缩包。");
         return false;
     }
     u64 total = (u64)endPos;
@@ -348,7 +544,7 @@ static bool ReadZipInfo(const fs::path& zip, ZipInfo& info, wstring& err)
     }
     if (!found)
     {
-        err = L"没有找到 zip 目录结构，可能不是 zip 压缩包。";
+        err = Tr(L"没有找到 zip 目录结构，可能不是 zip 压缩包。");
         return false;
     }
 
@@ -357,12 +553,12 @@ static bool ReadZipInfo(const fs::path& zip, ZipInfo& info, wstring& err)
 
     if (cdOffset == 0xFFFFFFFFu)
     {
-        err = L"这是 ZIP64 格式的压缩包，暂不支持查看目录。";
+        err = Tr(L"这是 ZIP64 格式的压缩包，暂不支持查看目录。");
         return false;
     }
     if (cdSize == 0 || cdOffset >= total)
     {
-        err = L"压缩包是空的（没有任何文件）。";
+        err = Tr(L"压缩包是空的（没有任何文件）。");
         return false;
     }
 
@@ -400,7 +596,7 @@ static bool ReadZipInfo(const fs::path& zip, ZipInfo& info, wstring& err)
 
     if (info.entries.empty())
     {
-        err = L"压缩包是空的（没有任何文件）。";
+        err = Tr(L"压缩包是空的（没有任何文件）。");
         return false;
     }
     return true;
@@ -425,10 +621,35 @@ struct AppSettings
     wstring outDir;
     bool    openAfter = true;   // 完成后自动打开结果位置
     int     format = 0;         // 默认压缩格式（kFmts 下标，0 是 ZIP）
+    int     lang = 0;           // 界面语言（Lang 枚举）
 };
 
 static AppSettings g_cfg;
 static bool g_guiMode = false;   // 图形界面模式（命令行模式下不自动弹资源管理器）
+
+// 安装程序写在注册表里的语言代码 → Lang 枚举
+static Lang LangFromCode(const wstring& code)
+{
+    if (code == L"zhtw") return LANG_ZH_TW;
+    if (code == L"en")   return LANG_EN;
+    if (code == L"ja")   return LANG_JA;
+    if (code == L"zhcn") return LANG_ZH_CN;
+    return LANG_ZH_CN;
+}
+
+// 没有安装信息时，按系统语言猜一个
+static Lang DetectSystemLang()
+{
+    switch (PRIMARYLANGID(GetUserDefaultUILanguage()))
+    {
+    case LANG_CHINESE:
+        return (SUBLANGID(GetUserDefaultUILanguage()) == SUBLANG_CHINESE_SIMPLIFIED
+                || SUBLANGID(GetUserDefaultUILanguage()) == SUBLANG_CHINESE_SINGAPORE)
+               ? LANG_ZH_CN : LANG_ZH_TW;
+    case LANG_JAPANESE: return LANG_JA;
+    default:            return LANG_EN;
+    }
+}
 
 static wstring SettingsFile()
 {
@@ -445,9 +666,29 @@ static wstring SettingsFile()
     return dir + L"\\settings.ini";
 }
 
+// 有些编辑器保存 ini 时会带 UTF-8 BOM，而 GetPrivateProfile* 认不出带 BOM 的
+// 第一个节名（会把 "[general]" 读成 "\xEF\xBB\xBF[general]"），于是整份设置
+// 全部回落到默认值。这里发现 BOM 就先把这三个字节去掉。
+static void StripIniBom(const wstring& file)
+{
+    std::ifstream in(fs::path(file), std::ios::binary);
+    if (!in) return;
+    std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    in.close();
+
+    if (data.size() < 3 || (unsigned char)data[0] != 0xEF
+        || (unsigned char)data[1] != 0xBB || (unsigned char)data[2] != 0xBF)
+        return;
+
+    std::ofstream out(fs::path(file), std::ios::binary | std::ios::trunc);
+    if (!out) return;
+    out.write(data.data() + 3, (std::streamsize)data.size() - 3);
+}
+
 static void LoadSettings()
 {
     wstring file = SettingsFile();
+    StripIniBom(file);
 
     g_cfg.level = (int)GetPrivateProfileIntW(L"general", L"level", 1, file.c_str());
     g_cfg.outMode = (int)GetPrivateProfileIntW(L"general", L"outMode", 0, file.c_str());
@@ -462,6 +703,25 @@ static void LoadSettings()
     if (g_cfg.outMode < 0 || g_cfg.outMode > 1) g_cfg.outMode = 0;
     if (g_cfg.outDir.empty()) g_cfg.outMode = 0;
     if (g_cfg.format < 0 || g_cfg.format > 6) g_cfg.format = 0;
+
+    // 语言：先用 ini 里存的；没有就问安装程序留下的注册表；再没有就看系统语言
+    g_cfg.lang = (int)GetPrivateProfileIntW(L"general", L"lang", -1, file.c_str());
+    if (g_cfg.lang < 0 || g_cfg.lang >= LANG_COUNT)
+    {
+        Lang detected = DetectSystemLang();
+        HKEY key = nullptr;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\XiaoChen Zip", 0, KEY_READ, &key) == ERROR_SUCCESS)
+        {
+            wchar_t code[32] = {};
+            DWORD size = sizeof(code), type = 0;
+            if (RegQueryValueExW(key, L"Lang", nullptr, &type, (LPBYTE)code, &size) == ERROR_SUCCESS
+                && type == REG_SZ && code[0])
+                detected = LangFromCode(code);
+            RegCloseKey(key);
+        }
+        g_cfg.lang = (int)detected;
+    }
+    g_lang = (Lang)g_cfg.lang;
 }
 
 static void SaveSettings()
@@ -473,6 +733,7 @@ static void SaveSettings()
     WritePrivateProfileStringW(L"general", L"outDir", g_cfg.outDir.c_str(), file.c_str());
     WritePrivateProfileStringW(L"general", L"openAfter", g_cfg.openAfter ? L"1" : L"0", file.c_str());
     WritePrivateProfileStringW(L"general", L"format", std::to_wstring(g_cfg.format).c_str(), file.c_str());
+    WritePrivateProfileStringW(L"general", L"lang", std::to_wstring(g_cfg.lang).c_str(), file.c_str());
 }
 
 // 打开某个文件或文件夹所在的资源管理器位置
@@ -511,6 +772,7 @@ static const FmtDef kFmts[] =
     { L"TAR.ZST", L"tar.zst", L"又快又小，新式格式，适合大文件" },
 };
 static const int kFmtCount = (int)(sizeof(kFmts) / sizeof(kFmts[0]));
+static wstring FmtNote(int i) { return Tr(kFmts[i].note); }
 
 static int ClampFmt(int i) { return (i < 0 || i >= kFmtCount) ? 0 : i; }
 static const FmtDef& CurFmt() { return kFmts[ClampFmt(g_cfg.format)]; }
@@ -567,12 +829,12 @@ static wstring GuessFormatName(const fs::path& p)
     if (ends(L".rar"))   return L"RAR";
     if (ends(L".iso"))   return L"ISO";
     if (ends(L".cab"))   return L"CAB";
-    if (ends(L".exe"))   return L"自解压 EXE";
+    if (ends(L".exe"))   return Tr(L"自解压 EXE");
     if (ends(L".gz"))    return L"GZ";
     if (ends(L".bz2"))   return L"BZ2";
     if (ends(L".xz"))    return L"XZ";
     if (ends(L".zst"))   return L"ZST";
-    return L"未知";
+    return Tr(L"未知");
 }
 
 // 去掉压缩包的扩展名，用来给解压目录 / 修复包起名
@@ -599,7 +861,7 @@ static int Compress(const fs::path& src, fs::path out, bool autoUnique)
     std::error_code ec;
     if (!fs::exists(src, ec))
     {
-        Line(L"找不到这个路径：" + src.wstring());
+        Line(FmtS(Tr(L"找不到这个路径：%s"), { src.wstring() }));
         return 1;
     }
 
@@ -650,7 +912,7 @@ static int Compress(const fs::path& src, fs::path out, bool autoUnique)
     wstring tar = FindTar();
     if (tar.empty())
     {
-        Line(L"系统里找不到 tar.exe（Windows 10 1803 及以上才有），无法压缩。");
+        Line(Tr(L"系统里找不到 tar.exe（Windows 10 1803 及以上才有），无法压缩。"));
         return 2;
     }
 
@@ -667,10 +929,11 @@ static int Compress(const fs::path& src, fs::path out, bool autoUnique)
         original = (u64)fs::file_size(src, ec);
     }
 
-    Line(L"正在压缩：" + src.filename().wstring());
-    Line(L"格式：" + wstring(fmt.label) + L"    共 " + std::to_wstring(files) + L" 个文件，" + SizeText(original));
+    Line(FmtS(Tr(L"正在压缩：%s"), { src.filename().wstring() }));
+    Line(FmtS(Tr(L"格式：%s    共 %s 个文件，%s"),
+              { wstring(fmt.label), std::to_wstring(files), SizeText(original) }));
     if (g_cfg.level == 0 && ClampFmt(g_cfg.format) >= 3)
-        Line(L"提示：TAR 系列格式自带压缩，不支持「存储」档，已按标准强度压缩");
+        Line(Tr(L"提示：TAR 系列格式自带压缩，不支持「存储」档，已按标准强度压缩"));
 
     auto begin = std::chrono::steady_clock::now();
 
@@ -684,7 +947,7 @@ static int Compress(const fs::path& src, fs::path out, bool autoUnique)
     wstring output;
     if (!RunHidden(cmd, code, output))
     {
-        Line(L"启动压缩引擎失败。");
+        Line(Tr(L"启动压缩引擎失败。"));
         return 3;
         }
 
@@ -692,7 +955,7 @@ static int Compress(const fs::path& src, fs::path out, bool autoUnique)
 
     if (code != 0)
     {
-        Line(L"压缩失败，引擎返回码：" + std::to_wstring(code));
+        Line(FmtS(Tr(L"压缩失败，引擎返回码：%s"), { std::to_wstring(code) }));
         if (!output.empty())
         {
             wstring tailMsg = output;
@@ -714,22 +977,23 @@ static int Compress(const fs::path& src, fs::path out, bool autoUnique)
 
     wchar_t buf[200];
     wchar_t timeBuf[64];
-    swprintf_s(timeBuf, 64, L"%.2f 秒", seconds);
+    swprintf_s(timeBuf, 64, Tr(L"%.2f 秒"), seconds);
 
-    Line(L"压缩完成");
-    Line(L"输出：" + out.wstring());
-    Line(L"原始 " + SizeText(original) + L"  →  压缩后 " + SizeText(packed) + L"    耗时 " + wstring(timeBuf));
+    Line(Tr(L"压缩完成"));
+    Line(FmtS(Tr(L"输出：%s"), { out.wstring() }));
+    Line(FmtS(Tr(L"原始 %s  →  压缩后 %s    耗时 %s"),
+              { SizeText(original), SizeText(packed), wstring(timeBuf) }));
     if (ratio > 0.05)
     {
-        swprintf_s(buf, 200, L"节省了 %.1f%% 的空间", ratio);
+        swprintf_s(buf, 200, Tr(L"节省了 %.1f%% 的空间"), ratio);
         Line(wstring(buf));
     }
     else
     {
-        Line(L"内容本身已高度压缩，体积几乎不变");
+        Line(Tr(L"内容本身已高度压缩，体积几乎不变"));
     }
     if (indexed)
-        Line(L"包内共 " + std::to_wstring(CountFiles(info)) + L" 个文件");
+        Line(FmtS(Tr(L"包内共 %s 个文件"), { std::to_wstring(CountFiles(info)) }));
 
     g_lastOutput = out.wstring();
     if (g_guiMode && g_cfg.openAfter)
@@ -742,7 +1006,7 @@ static int Extract(const fs::path& zip, fs::path dest)
     std::error_code ec;
     if (!fs::exists(zip, ec))
     {
-        Line(L"找不到这个压缩包：" + zip.wstring());
+        Line(FmtS(Tr(L"找不到这个压缩包：%s"), { zip.wstring() }));
         return 1;
     }
 
@@ -762,11 +1026,11 @@ static int Extract(const fs::path& zip, fs::path dest)
     wstring tar = FindTar();
     if (tar.empty())
     {
-        Line(L"系统里找不到 tar.exe（Windows 10 1803 及以上才有），无法解压。");
+        Line(Tr(L"系统里找不到 tar.exe（Windows 10 1803 及以上才有），无法解压。"));
         return 2;
     }
 
-    Line(L"正在解压：" + zip.filename().wstring() + L"（" + GuessFormatName(zip) + L"）");
+    Line(FmtS(Tr(L"正在解压：%s（%s）"), { zip.filename().wstring(), GuessFormatName(zip) }));
 
     auto begin = std::chrono::steady_clock::now();
     wstring cmd = Quote(tar) + L" -x -f " + Quote(zip.wstring()) + L" -C " + Quote(dest.wstring());
@@ -775,14 +1039,14 @@ static int Extract(const fs::path& zip, fs::path dest)
     wstring output;
     if (!RunHidden(cmd, code, output))
     {
-        Line(L"启动解压引擎失败。");
+        Line(Tr(L"启动解压引擎失败。"));
         return 3;
     }
     double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
 
     if (code != 0)
     {
-        Line(L"解压失败，引擎返回码：" + std::to_wstring(code));
+        Line(FmtS(Tr(L"解压失败，引擎返回码：%s"), { std::to_wstring(code) }));
         if (!output.empty())
         {
             wstring tailMsg = output;
@@ -792,12 +1056,12 @@ static int Extract(const fs::path& zip, fs::path dest)
         return 4;
     }
 
-    Line(L"解压完成");
-    Line(L"输出目录：" + dest.wstring());
+    Line(Tr(L"解压完成"));
+    Line(FmtS(Tr(L"输出目录：%s"), { dest.wstring() }));
     if (indexed)
-        Line(L"已展开 " + std::to_wstring(CountFiles(info)) + L" 个文件");
+        Line(FmtS(Tr(L"已展开 %s 个文件"), { std::to_wstring(CountFiles(info)) }));
     wchar_t buf[80];
-    swprintf_s(buf, 80, L"耗时 %.2f 秒", seconds);
+    swprintf_s(buf, 80, Tr(L"耗时 %.2f 秒"), seconds);
     Line(wstring(buf));
 
     g_lastOutput = dest.wstring();
@@ -811,7 +1075,7 @@ static int ListContent(const fs::path& zip)
     std::error_code ec;
     if (!fs::exists(zip, ec))
     {
-        Line(L"找不到这个压缩包：" + zip.wstring());
+        Line(FmtS(Tr(L"找不到这个压缩包：%s"), { zip.wstring() }));
         return 1;
     }
 
@@ -823,7 +1087,7 @@ static int ListContent(const fs::path& zip)
         wstring tar = FindTar();
         if (tar.empty())
         {
-            Line(L"系统里找不到 tar.exe，无法读取这个格式。");
+            Line(Tr(L"系统里找不到 tar.exe，无法读取这个格式。"));
             return 2;
         }
 
@@ -832,8 +1096,8 @@ static int ListContent(const fs::path& zip)
         wstring cmd = Quote(tar) + L" -tf " + Quote(zip.wstring());
         if (!RunHidden(cmd, code, output) || output.empty())
         {
-            Line(L"读不出来：这个包可能已经损坏，或者格式不被支持。");
-            Line(L"可以试试「修复压缩包」，把还能读出来的内容抢救出来。");
+            Line(Tr(L"读不出来：这个包可能已经损坏，或者格式不被支持。"));
+            Line(Tr(L"可以试试「修复压缩包」，把还能读出来的内容抢救出来。"));
             return 3;
         }
 
@@ -852,8 +1116,8 @@ static int ListContent(const fs::path& zip)
         for (const auto& n : names)
             if (!n.empty() && (n.back() == L'/' || n.back() == L'\\')) ++dirCount;
 
-        Line(L"压缩包：" + zip.filename().wstring() + L"（" + GuessFormatName(zip) + L"）");
-        Line(std::to_wstring(names.size() - dirCount) + L" 个文件、" + std::to_wstring(dirCount) + L" 个目录");
+        Line(FmtS(Tr(L"压缩包：%s（%s）"), { zip.filename().wstring(), GuessFormatName(zip) }));
+        Line(FmtS(Tr(L"%s 个文件、%s 个目录"), { std::to_wstring(names.size() - dirCount), std::to_wstring(dirCount) }));
         Line(L"");
 
         size_t shown = 0;
@@ -861,20 +1125,20 @@ static int ListContent(const fs::path& zip)
         {
             if (shown++ >= 60)
             {
-                Line(L"... 还有 " + std::to_wstring(names.size() - 60) + L" 项未显示");
+                Line(FmtS(Tr(L"... 还有 %s 项未显示"), { std::to_wstring(names.size() - 60) }));
                 break;
             }
             wstring name = n;
             if (name.size() > 56)
                 name = name.substr(0, 20) + L"..." + name.substr(name.size() - 30);
             bool isDir = !n.empty() && (n.back() == L'/' || n.back() == L'\\');
-            Line(L"  " + name + (isDir ? L"   [目录]" : L""));
+            Line(L"  " + name + (isDir ? Tr(L"   [目录]") : wstring()));
         }
 
         Line(L"");
         std::error_code sizeEc;
         u64 packed = (u64)fs::file_size(zip, sizeEc);
-        Line(L"压缩后合计 " + SizeText(packed) + L"    （该格式不记录逐项大小，只有 ZIP 能算压缩率）");
+        Line(FmtS(Tr(L"压缩后合计 %s    （该格式不记录逐项大小，只有 ZIP 能算压缩率）"), { SizeText(packed) }));
         return 0;
     }
 
@@ -885,8 +1149,8 @@ static int ListContent(const fs::path& zip)
         else ++fileCount;
     }
 
-    Line(L"压缩包：" + zip.filename().wstring());
-    Line(std::to_wstring(fileCount) + L" 个文件、" + std::to_wstring(dirCount) + L" 个目录");
+    Line(FmtS(Tr(L"压缩包：%s"), { zip.filename().wstring() }));
+    Line(FmtS(Tr(L"%s 个文件、%s 个目录"), { std::to_wstring(fileCount), std::to_wstring(dirCount) }));
     Line(L"");
 
     size_t shown = 0;
@@ -894,7 +1158,7 @@ static int ListContent(const fs::path& zip)
     {
         if (shown++ >= 60)
         {
-            Line(L"... 还有 " + std::to_wstring(info.entries.size() - 60) + L" 项未显示");
+            Line(FmtS(Tr(L"... 还有 %s 项未显示"), { std::to_wstring(info.entries.size() - 60) }));
             break;
         }
         bool isDir = !e.name.empty() && e.name.back() == L'/';
@@ -903,7 +1167,7 @@ static int ListContent(const fs::path& zip)
             name = name.substr(0, 14) + L"..." + name.substr(name.size() - 22);
         wchar_t buf[240];
         if (isDir)
-            swprintf_s(buf, 240, L"  %-40s   [目录]", name.c_str());
+            swprintf_s(buf, 240, Tr(L"  %-40s   [目录]"), name.c_str());
         else
             swprintf_s(buf, 240, L"  %-40s %10s -> %10s", name.c_str(),
                        SizeText(e.original).c_str(), SizeText(e.compressed).c_str());
@@ -911,7 +1175,7 @@ static int ListContent(const fs::path& zip)
     }
 
     Line(L"");
-    Line(L"原始合计 " + SizeText(info.totalOriginal) + L"    压缩后合计 " + SizeText(info.totalCompressed));
+    Line(FmtS(Tr(L"原始合计 %s    压缩后合计 %s"), { SizeText(info.totalOriginal), SizeText(info.totalCompressed) }));
 
     std::error_code sizeEc;
     u64 packed = (u64)fs::file_size(zip, sizeEc);
@@ -921,12 +1185,12 @@ static int ListContent(const fs::path& zip)
         wchar_t buf[120];
         if (ratio > 0.05)
         {
-            swprintf_s(buf, 120, L"压缩率：节省 %.1f%% 的空间", ratio);
+            swprintf_s(buf, 120, Tr(L"压缩率：节省 %.1f%% 的空间"), ratio);
             Line(wstring(buf));
         }
         else
         {
-            Line(L"压缩率：体积几乎不变");
+            Line(Tr(L"压缩率：体积几乎不变"));
         }
     }
     return 0;
@@ -939,19 +1203,19 @@ static int Repair(const fs::path& archive)
     std::error_code ec;
     if (!fs::exists(archive, ec))
     {
-        Line(L"找不到这个压缩包：" + archive.wstring());
+        Line(FmtS(Tr(L"找不到这个压缩包：%s"), { archive.wstring() }));
         return 1;
     }
     if (IsFolder(archive))
     {
-        Line(L"这是个文件夹，不是压缩包。");
+        Line(Tr(L"这是个文件夹，不是压缩包。"));
         return 1;
     }
 
     wstring tar = FindTar();
     if (tar.empty())
     {
-        Line(L"系统里找不到 tar.exe，无法修复。");
+        Line(Tr(L"系统里找不到 tar.exe，无法修复。"));
         return 2;
     }
 
@@ -963,8 +1227,8 @@ static int Repair(const fs::path& archive)
     fs::path work = fs::path(tmp) / (L"XiaoChenZip-repair-" + std::to_wstring(GetTickCount64()));
     fs::create_directories(work, ec);
 
-    Line(L"正在扫描：" + archive.filename().wstring() + L"（" + GuessFormatName(archive) + L"）");
-    Line(L"能读出来的内容会被重新打包成一个新的 ZIP");
+    Line(FmtS(Tr(L"正在扫描：%s（%s）"), { archive.filename().wstring(), GuessFormatName(archive) }));
+    Line(Tr(L"能读出来的内容会被重新打包成一个新的 ZIP"));
 
     auto begin = std::chrono::steady_clock::now();
 
@@ -975,7 +1239,7 @@ static int Repair(const fs::path& archive)
     if (!RunHidden(cmd, code, output))
     {
         fs::remove_all(work, ec);
-        Line(L"启动解包引擎失败。");
+        Line(Tr(L"启动解包引擎失败。"));
         return 3;
     }
 
@@ -995,8 +1259,8 @@ static int Repair(const fs::path& archive)
     if (files == 0)
     {
         fs::remove_all(work, ec);
-        Line(L"这个包里没有任何能读出来的内容");
-        Line(L"可能是包损坏得太厉害，或者它是加密压缩包（加密内容无法这样抢救）");
+        Line(Tr(L"这个包里没有任何能读出来的内容"));
+        Line(Tr(L"可能是包损坏得太厉害，或者它是加密压缩包（加密内容无法这样抢救）"));
         return 4;
     }
 
@@ -1005,7 +1269,7 @@ static int Repair(const fs::path& archive)
     for (fs::directory_iterator it(work, itEc), end; !itEc && it != end; it.increment(itEc))
         tops.push_back(it->path());
 
-    fs::path out = UniquePath(parent / (StripArchiveExt(archive.filename().wstring()) + L" 修复.zip"));
+    fs::path out = UniquePath(parent / (StripArchiveExt(archive.filename().wstring()) + Tr(L" 修复.zip")));
     bool dummy = true;
     wstring fmtArgs = FmtCreateArgs(0, 1, dummy);   // 修复件统一用标准强度的 ZIP，兼容性最好
 
@@ -1019,7 +1283,7 @@ static int Repair(const fs::path& archive)
     if (!RunHidden(make, code2, out2) || code2 != 0)
     {
         fs::remove_all(work, ec);
-        Line(L"抢救出的内容没法重新打包（可能磁盘空间不足）");
+        Line(Tr(L"抢救出的内容没法重新打包（可能磁盘空间不足）"));
         return 5;
     }
 
@@ -1027,18 +1291,19 @@ static int Repair(const fs::path& archive)
 
     double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
     wchar_t timeBuf[64];
-    swprintf_s(timeBuf, 64, L"%.2f 秒", seconds);
+    swprintf_s(timeBuf, 64, Tr(L"%.2f 秒"), seconds);
 
-    Line(L"修复完成");
-    Line(L"救回 " + std::to_wstring(files) + L" 个文件，合计 " + SizeText(bytes) + L"    用时 " + wstring(timeBuf));
-    Line(L"新压缩包：" + out.wstring());
+    Line(Tr(L"修复完成"));
+    Line(FmtS(Tr(L"救回 %s 个文件，合计 %s    用时 %s"),
+              { std::to_wstring(files), SizeText(bytes), wstring(timeBuf) }));
+    Line(FmtS(Tr(L"新压缩包：%s"), { out.wstring() }));
 
     ZipInfo info;
     wstring err2;
     if (ReadZipInfo(out, info, err2))
-        Line(L"新包里共 " + std::to_wstring(CountFiles(info)) + L" 个文件");
+        Line(FmtS(Tr(L"新包里共 %s 个文件"), { std::to_wstring(CountFiles(info)) }));
     if (code != 0)
-        Line(L"原包里有损坏的片段，读不出来的部分已跳过");
+        Line(Tr(L"原包里有损坏的片段，读不出来的部分已跳过"));
 
     g_lastOutput = out.wstring();
     if (g_guiMode && g_cfg.openAfter)
@@ -1051,17 +1316,17 @@ static int Repair(const fs::path& archive)
 static void Usage()
 {
     Line(L"");
-    Line(L"  XiaoChen Zip —— 多格式压缩工具");
+    Line(Tr(L"  XiaoChen Zip —— 多格式压缩工具"));
     Line(L"");
-    Line(L"  用法：");
-    Line(L"    XiaoChen Zip.exe                              打开图形界面");
-    Line(L"    XiaoChen Zip.exe <文件或文件夹> [输出包]        直接压缩");
-    Line(L"    XiaoChen Zip.exe -f <格式> <文件或文件夹>       指定格式压缩");
-    Line(L"    XiaoChen Zip.exe -x <压缩包> [目标目录]        直接解压");
-    Line(L"    XiaoChen Zip.exe -l <压缩包>                  查看内容");
-    Line(L"    XiaoChen Zip.exe -r <压缩包>                  修复损坏的压缩包");
+    Line(Tr(L"  用法："));
+    Line(Tr(L"    XiaoChen Zip.exe                              打开图形界面"));
+    Line(Tr(L"    XiaoChen Zip.exe <文件或文件夹> [输出包]        直接压缩"));
+    Line(Tr(L"    XiaoChen Zip.exe -f <格式> <文件或文件夹>       指定格式压缩"));
+    Line(Tr(L"    XiaoChen Zip.exe -x <压缩包> [目标目录]        直接解压"));
+    Line(Tr(L"    XiaoChen Zip.exe -l <压缩包>                  查看内容"));
+    Line(Tr(L"    XiaoChen Zip.exe -r <压缩包>                  修复损坏的压缩包"));
     Line(L"");
-    Line(L"  格式：zip 7z tar tgz(tar.gz) tbz2(tar.bz2) txz(tar.xz) tzst(tar.zst)");
+    Line(Tr(L"  格式：zip 7z tar tgz(tar.gz) tbz2(tar.bz2) txz(tar.xz) tzst(tar.zst)"));
     Line(L"");
 }
 
@@ -1108,7 +1373,7 @@ static wstring g_path;
 static bool    g_busy = false;
 static int     g_hover = HID_NONE;
 static int     g_progress = 0;
-static wstring g_status = L"把文件或文件夹拖到窗口里，或点下面的按钮开始";
+static wstring g_status;   // 文案在 RunGui 里按当前语言填入
 static bool    g_hasResult = false;
 static int     g_dpi = 96;
 static const int CLIENT_W = 780;
@@ -1193,8 +1458,8 @@ static void LayoutZones()
     Hotzone c2{ { S(m + 172), y1, S(m + 206), y2 }, HID_FORMAT };
     Hotzone d{ { S(m + 216), y1, S(m + 356), y2 }, HID_EXTRACT };
     Hotzone e{ { S(m + 366), y1, S(m + 466), y2 }, HID_LIST };
-    Hotzone r{ { S(m + 476), y1, S(m + 596), y2 }, HID_REPAIR };
-    Hotzone f{ { S(CLIENT_W - 124), y1, S(CLIENT_W - 44), y2 }, HID_OPEN };
+    Hotzone r{ { S(m + 476), y1, S(m + 576), y2 }, HID_REPAIR };
+    Hotzone f{ { S(CLIENT_W - 140), y1, S(CLIENT_W - 44), y2 }, HID_OPEN };
     Hotzone g{ { S(CLIENT_W - 144), S(24), S(CLIENT_W - 44), S(62) }, HID_SETTINGS };
 
     g_hot.push_back(a);
@@ -1223,10 +1488,10 @@ static void PaintUi(HWND hwnd)
     RECT rTitle{ S(44), S(30), rc.right - S(44), S(70) };
     DrawTextIn(dc, L"XiaoChen Zip", rTitle, g_fTitle, C_TEXT, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
     RECT rSub{ S(44), S(74), rc.right - S(44), S(98) };
-    DrawTextIn(dc, L"轻量压缩工具 · 拖进来就能压", rSub, g_fSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, Tr(L"轻量压缩工具 · 拖进来就能压"), rSub, g_fSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
 
     RECT rSet{ S(CLIENT_W - 144), S(24), S(CLIENT_W - 44), S(62) };
-    DrawTextIn(dc, L"设置", rSet, g_fBtn, g_hover == HID_SETTINGS ? C_ACCENT : C_SUB,
+    DrawTextIn(dc, Tr(L"设置"), rSet, g_fBtn, g_hover == HID_SETTINGS ? C_ACCENT : C_SUB,
                DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
     RECT card{ S(44), S(116), rc.right - S(44), S(296) };
@@ -1236,9 +1501,9 @@ static void PaintUi(HWND hwnd)
     if (g_path.empty())
     {
         RECT r1{ card.left, S(162), card.right, S(192) };
-        DrawTextIn(dc, L"把文件或文件夹拖到这里", r1, g_fCard, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+        DrawTextIn(dc, Tr(L"把文件或文件夹拖到这里"), r1, g_fCard, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
         RECT r2{ card.left + S(20), S(200), card.right - S(20), S(224) };
-        DrawTextIn(dc, L"zip / 7z / rar / tar / gz / xz / exe 自解压包都能拖进来", r2, g_fCardSub, C_SUB,
+        DrawTextIn(dc, Tr(L"zip / 7z / rar / tar / gz / xz / exe 自解压包都能拖进来"), r2, g_fCardSub, C_SUB,
                    DT_CENTER | DT_SINGLELINE | DT_VCENTER);
     }
     else
@@ -1247,16 +1512,16 @@ static void PaintUi(HWND hwnd)
         std::error_code ec;
         bool folder = fs::is_directory(p, ec);
         RECT r1{ card.left + S(20), S(156), card.right - S(20), S(188) };
-        DrawTextIn(dc, (folder ? L"已选择文件夹：" : L"已选择文件：") + p.filename().wstring(),
+        DrawTextIn(dc, (folder ? Tr(L"已选择文件夹：") : Tr(L"已选择文件：")) + p.filename().wstring(),
                    r1, g_fCard, C_ACCENT_HI, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
         RECT r2{ card.left + S(20), S(194), card.right - S(20), S(218) };
         DrawTextIn(dc, ShortName(g_path, 74), r2, g_fCardSub, C_SUB, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
     }
 
     RECT rf{ S(250), S(248), S(380), S(288) };
-    DrawTextIn(dc, L"＋ 选择文件", rf, g_fCardSub, C_ACCENT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, Tr(L"＋ 选择文件"), rf, g_fCardSub, C_ACCENT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
     RECT rd{ S(395), S(248), S(545), S(288) };
-    DrawTextIn(dc, L"＋ 选择文件夹", rd, g_fCardSub, C_ACCENT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, Tr(L"＋ 选择文件夹"), rd, g_fCardSub, C_ACCENT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
     // 压缩按钮：左边是动作，右边那一段是格式下拉
     RECT rComp{ S(44), S(318), S(250), S(364) };
@@ -1277,7 +1542,7 @@ static void PaintUi(HWND hwnd)
 
     {
         RECT rt{ S(44), S(318), S(216), S(364) };
-        DrawTextIn(dc, L"压缩为 " + wstring(CurFmt().label), rt, g_fBtn, RGB(255, 255, 255),
+        DrawTextIn(dc, Tr(L"压缩为 ") + wstring(CurFmt().label), rt, g_fBtn, RGB(255, 255, 255),
                    DT_CENTER | DT_SINGLELINE | DT_VCENTER);
         // 分隔线 + 向下的三角
         HPEN pen = CreatePen(PS_SOLID, 1, RGB(255, 255, 255));
@@ -1299,7 +1564,7 @@ static void PaintUi(HWND hwnd)
     BtnInfo btns[] = {
         { { S(260), S(318), S(400), S(364) }, HID_EXTRACT },
         { { S(410), S(318), S(510), S(364) }, HID_LIST },
-        { { S(520), S(318), S(640), S(364) }, HID_REPAIR },
+        { { S(520), S(318), S(620), S(364) }, HID_REPAIR },
     };
 
     for (const auto& btn : btns)
@@ -1309,15 +1574,15 @@ static void PaintUi(HWND hwnd)
         FillRound(dc, btn.r, S(10), fill);
         StrokeRound(dc, btn.r, S(10), C_BORDER, 1);
     }
-    DrawTextIn(dc, L"解压到文件夹", RECT{ S(260), S(318), S(400), S(364) }, g_fBtn, C_TEXT,
+    DrawTextIn(dc, Tr(L"解压到文件夹"), RECT{ S(260), S(318), S(400), S(364) }, g_fBtn, C_TEXT,
                DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-    DrawTextIn(dc, L"查看内容", RECT{ S(410), S(318), S(510), S(364) }, g_fBtn, C_TEXT,
+    DrawTextIn(dc, Tr(L"查看内容"), RECT{ S(410), S(318), S(510), S(364) }, g_fBtn, C_TEXT,
                DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-    DrawTextIn(dc, L"修复压缩包", RECT{ S(520), S(318), S(640), S(364) }, g_fBtn, C_TEXT,
+    DrawTextIn(dc, Tr(L"修复压缩包"), RECT{ S(520), S(318), S(620), S(364) }, g_fBtn, C_TEXT,
                DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
-    RECT ropen{ S(CLIENT_W - 124), S(318), S(CLIENT_W - 44), S(364) };
-    DrawTextIn(dc, L"打开位置", ropen, g_fBtn,
+    RECT ropen{ S(CLIENT_W - 140), S(318), S(CLIENT_W - 44), S(364) };
+    DrawTextIn(dc, Tr(L"打开位置"), ropen, g_fBtn,
                g_hasResult ? C_ACCENT : RGB(80, 86, 96), DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
     RECT rStatus{ S(44), S(378), rc.right - S(44), S(404) };
@@ -1372,25 +1637,41 @@ static void SetStatus(const wstring& s)
     InvalidateRect(g_hwnd, nullptr, FALSE);
 }
 
+// 文件对话框的类型下拉，按当前语言拼（带嵌入的 \0，只能手工拼）
+static wstring BuildFilter()
+{
+    wstring f;
+    f += Tr(L"压缩包");
+    f += L" (*.zip;*.7z;*.rar;*.tar;*.gz;*.bz2;*.xz;*.zst;*.exe)";
+    f.push_back(L'\0');
+    f += L"*.zip;*.7z;*.rar;*.tar;*.gz;*.bz2;*.xz;*.zst;*.exe;*.tgz;*.tbz2;*.txz;*.tzst";
+    f.push_back(L'\0');
+    f += Tr(L"所有文件");
+    f.push_back(L'\0');
+    f += L"*.*";
+    f.push_back(L'\0');
+    f.push_back(L'\0');
+    return f;
+}
+
 static void PickFile()
 {
     static wchar_t buf[MAX_PATH * 4];
+    static wstring filter = BuildFilter();
     ZeroMemory(buf, sizeof(buf));
 
     OPENFILENAMEW ofn{};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = g_hwnd;
-    ofn.lpstrFilter = L"压缩包 (*.zip;*.7z;*.rar;*.tar;*.gz;*.bz2;*.xz;*.zst;*.exe)\0"
-                      L"*.zip;*.7z;*.rar;*.tar;*.gz;*.bz2;*.xz;*.zst;*.exe;*.tgz;*.tbz2;*.txz;*.tzst\0"
-                      L"所有文件\0*.*\0\0";
+    ofn.lpstrFilter = filter.c_str();
     ofn.lpstrFile = buf;
     ofn.nMaxFile = MAX_PATH * 4;
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
-    ofn.lpstrTitle = L"选择要处理的文件";
+    ofn.lpstrTitle = Tr(L"选择要处理的文件");
     if (GetOpenFileNameW(&ofn))
     {
         g_path = buf;
-        SetStatus(L"已选择：" + fs::path(g_path).filename().wstring());
+        SetStatus(Tr(L"已选择：") + fs::path(g_path).filename().wstring());
     }
 }
 
@@ -1398,7 +1679,7 @@ static void PickFolder()
 {
     BROWSEINFOW bi{};
     bi.hwndOwner = g_hwnd;
-    bi.lpszTitle = L"选择要压缩的文件夹";
+    bi.lpszTitle = Tr(L"选择要压缩的文件夹");
     bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
     LPITEMIDLIST idl = SHBrowseForFolderW(&bi);
     if (idl)
@@ -1407,7 +1688,7 @@ static void PickFolder()
         if (SHGetPathFromIDListW(idl, buf))
         {
             g_path = buf;
-            SetStatus(L"已选择文件夹：" + fs::path(g_path).filename().wstring());
+            SetStatus(Tr(L"已选择文件夹：") + fs::path(g_path).filename().wstring());
         }
         CoTaskMemFree(idl);
     }
@@ -1420,7 +1701,7 @@ static void StartWork(int mode)
     g_fmtChip = -1;
     if (g_path.empty())
     {
-        SetStatus(L"请先选择或拖入一个文件／文件夹");
+        SetStatus(Tr(L"请先选择或拖入一个文件／文件夹"));
         return;
     }
 
@@ -1432,10 +1713,10 @@ static void StartWork(int mode)
     wstring path = g_path;
     gLog = [](const wstring& s) { LogToUi(s); };
 
-    if (mode == 0) SetStatus(L"正在压缩（" + wstring(CurFmt().label) + L"）...");
-    else if (mode == 1) SetStatus(L"正在解压...");
-    else if (mode == 3) SetStatus(L"正在修复...");
-    else SetStatus(L"正在读取压缩包...");
+    if (mode == 0) SetStatus(FmtS(Tr(L"正在压缩（%s）..."), { wstring(CurFmt().label) }));
+    else if (mode == 1) SetStatus(Tr(L"正在解压..."));
+    else if (mode == 3) SetStatus(Tr(L"正在修复..."));
+    else SetStatus(Tr(L"正在读取压缩包..."));
 
     std::thread([mode, path]()
     {
@@ -1561,7 +1842,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                     g_fmtOpen = false;
                     g_fmtChip = -1;
                     InvalidateRect(hwnd, nullptr, FALSE);
-                    SetStatus(L"压缩格式已设为 " + wstring(kFmts[i].label) + L"，点蓝色按钮开始压缩");
+                    SetStatus(FmtS(Tr(L"压缩格式已设为 %s，点蓝色按钮开始压缩"), { wstring(kFmts[i].label) }));
                     return 0;
                 }
             }
@@ -1590,7 +1871,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             std::error_code ec;
             if (g_lastOutput.empty())
             {
-                SetStatus(L"还没有结果，先压缩或解压一次吧");
+                SetStatus(Tr(L"还没有结果，先压缩或解压一次吧"));
             }
             else if (fs::is_directory(fs::path(g_lastOutput), ec))
             {
@@ -1614,8 +1895,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             g_path = buf;
             std::error_code ec;
             bool folder = fs::is_directory(fs::path(g_path), ec);
-            SetStatus((folder ? L"已选择文件夹：" : L"已选择文件：") +
-                      fs::path(g_path).filename().wstring() + L"，点上面的按钮开始");
+            SetStatus((folder ? Tr(L"已选择文件夹：") : Tr(L"已选择文件：")) +
+                      fs::path(g_path).filename().wstring() + Tr(L"，点上面的按钮开始"));
         }
         DragFinish(drop);
         return 0;
@@ -1637,7 +1918,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         KillTimer(hwnd, 1);
         g_hasResult = (wp == 1);
         g_progress = 100;
-        SetStatus(g_hasResult ? L"完成，点「打开位置」就能找到结果" : L"出错了，详情见下方日志");
+        SetStatus(g_hasResult ? Tr(L"完成，点「打开位置」就能找到结果") : Tr(L"出错了，详情见下方日志"));
         return 0;
 
     case WM_TIMER:
@@ -1680,11 +1961,18 @@ enum
 {
     SID_LEVEL0 = 201, SID_LEVEL1, SID_LEVEL2,
     SID_OUT0, SID_OUT1, SID_CHANGE,
-    SID_AUTOOPEN, SID_SAVE, SID_CANCEL, SID_RESET
+    SID_AUTOOPEN, SID_SAVE, SID_CANCEL, SID_RESET,
+    SID_LANG0, SID_LANG1, SID_LANG2, SID_LANG3
+};
+
+// 语言选择条上显示的名字（各用自己语言写，不翻译）
+static const wchar_t* kLangLabel[LANG_COUNT] =
+{
+    L"简体中文", L"繁體中文", L"English", L"日本語"
 };
 
 static const int SET_W = 600;
-static const int SET_H = 452;
+static const int SET_H = 520;
 
 static HWND g_setWnd = nullptr;
 static AppSettings g_cfgEdit;
@@ -1733,9 +2021,14 @@ static void BuildSetZones()
     add(512, 252, 558, 280, SID_CHANGE);
     add(508, 296, 568, 322, SID_AUTOOPEN);
 
-    add(36, 380, 130, 416, SID_RESET);
-    add(356, 380, 448, 416, SID_CANCEL);
-    add(456, 380, 564, 416, SID_SAVE);
+    add(156, 356, 270, 390, SID_LANG0);
+    add(274, 356, 388, 390, SID_LANG1);
+    add(392, 356, 486, 390, SID_LANG2);
+    add(490, 356, 564, 390, SID_LANG3);
+
+    add(36, 470, 130, 506, SID_RESET);
+    add(356, 470, 448, 506, SID_CANCEL);
+    add(456, 470, 564, 506, SID_SAVE);
 }
 
 static int SetHitTest(POINT pt)
@@ -1757,57 +2050,66 @@ static void PaintSet(HWND hwnd)
     FillRect(dc, &rc, bg);
     DeleteObject(bg);
 
-    DrawTextIn(dc, L"设置", RECT{ S(36), S(16), rc.right - S(36), S(54) }, g_fSetTitle, C_TEXT,
+    DrawTextIn(dc, Tr(L"设置"), RECT{ S(36), S(16), rc.right - S(36), S(54) }, g_fSetTitle, C_TEXT,
                DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-    DrawTextIn(dc, L"这些选项保存在本机，下次打开依然有效", RECT{ S(36), S(56), rc.right - S(36), S(80) },
+    DrawTextIn(dc, Tr(L"这些选项保存在本机，下次打开依然有效"), RECT{ S(36), S(56), rc.right - S(36), S(80) },
                g_fSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
 
-    DrawTextIn(dc, L"压缩", RECT{ S(36), S(90), rc.right - S(36), S(112) }, g_fLabel, C_SUB,
+    DrawTextIn(dc, Tr(L"压缩"), RECT{ S(36), S(90), rc.right - S(36), S(112) }, g_fLabel, C_SUB,
                DT_LEFT | DT_SINGLELINE | DT_VCENTER);
     FillRound(dc, RECT{ S(36), S(118), rc.right - S(36), S(120) }, 1, C_BORDER);
 
-    DrawTextIn(dc, L"压缩强度", RECT{ S(36), S(126), S(292), S(158) }, g_fLabel, C_TEXT,
+    DrawTextIn(dc, Tr(L"压缩强度"), RECT{ S(36), S(126), S(292), S(158) }, g_fLabel, C_TEXT,
                DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-    DrawSeg(dc, RECT{ S(300), S(126), S(386), S(158) }, L"存储", g_cfgEdit.level == 0);
-    DrawSeg(dc, RECT{ S(390), S(126), S(476), S(158) }, L"标准", g_cfgEdit.level == 1);
-    DrawSeg(dc, RECT{ S(480), S(126), S(558), S(158) }, L"最大", g_cfgEdit.level == 2);
+    DrawSeg(dc, RECT{ S(300), S(126), S(386), S(158) }, Tr(L"存储"), g_cfgEdit.level == 0);
+    DrawSeg(dc, RECT{ S(390), S(126), S(476), S(158) }, Tr(L"标准"), g_cfgEdit.level == 1);
+    DrawSeg(dc, RECT{ S(480), S(126), S(558), S(158) }, Tr(L"最大"), g_cfgEdit.level == 2);
 
-    DrawTextIn(dc, L"输出", RECT{ S(36), S(174), rc.right - S(36), S(196) }, g_fLabel, C_SUB,
+    DrawTextIn(dc, Tr(L"输出"), RECT{ S(36), S(174), rc.right - S(36), S(196) }, g_fLabel, C_SUB,
                DT_LEFT | DT_SINGLELINE | DT_VCENTER);
     FillRound(dc, RECT{ S(36), S(200), rc.right - S(36), S(202) }, 1, C_BORDER);
 
-    DrawTextIn(dc, L"压缩包保存位置", RECT{ S(36), S(212), S(292), S(244) }, g_fLabel, C_TEXT,
+    DrawTextIn(dc, Tr(L"压缩包保存位置"), RECT{ S(36), S(212), S(292), S(244) }, g_fLabel, C_TEXT,
                DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-    DrawSeg(dc, RECT{ S(300), S(212), S(426), S(244) }, L"与源文件同目录", g_cfgEdit.outMode == 0);
-    DrawSeg(dc, RECT{ S(430), S(212), S(558), S(244) }, L"指定文件夹", g_cfgEdit.outMode == 1);
+    DrawSeg(dc, RECT{ S(300), S(212), S(426), S(244) }, Tr(L"与源文件同目录"), g_cfgEdit.outMode == 0);
+    DrawSeg(dc, RECT{ S(430), S(212), S(558), S(244) }, Tr(L"指定文件夹"), g_cfgEdit.outMode == 1);
 
     if (g_cfgEdit.outMode == 1)
     {
-        wstring hint = g_cfgEdit.outDir.empty() ? L"还没有选择文件夹，点右边「更改」" : g_cfgEdit.outDir;
+        wstring hint = g_cfgEdit.outDir.empty() ? Tr(L"还没有选择文件夹，点右边「更改」") : g_cfgEdit.outDir;
         DrawTextIn(dc, ShortName(hint, 54), RECT{ S(36), S(252), S(500), S(280) }, g_fCardSub, C_SUB,
                    DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        DrawTextIn(dc, L"更改", RECT{ S(512), S(252), S(558), S(280) }, g_fCardSub,
+        DrawTextIn(dc, Tr(L"更改"), RECT{ S(512), S(252), S(558), S(280) }, g_fCardSub,
                    g_setHover == SID_CHANGE ? C_ACCENT_HI : C_ACCENT,
                    DT_CENTER | DT_SINGLELINE | DT_VCENTER);
     }
 
-    DrawTextIn(dc, L"完成后自动打开结果位置", RECT{ S(36), S(296), S(500), S(328) }, g_fLabel, C_TEXT,
+    DrawTextIn(dc, Tr(L"完成后自动打开结果位置"), RECT{ S(36), S(296), S(500), S(328) }, g_fLabel, C_TEXT,
                DT_LEFT | DT_SINGLELINE | DT_VCENTER);
     DrawSwitch(dc, RECT{ S(508), S(298), S(568), S(324) }, g_cfgEdit.openAfter);
 
+    // ---- 语言
     FillRound(dc, RECT{ S(36), S(344), rc.right - S(36), S(346) }, 1, C_BORDER);
+    DrawTextIn(dc, Tr(L"语言"), RECT{ S(36), S(356), S(150), S(378) }, g_fLabel, C_SUB,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    DrawSeg(dc, RECT{ S(156), S(356), S(270), S(390) }, kLangLabel[LANG_ZH_CN], g_cfgEdit.lang == LANG_ZH_CN);
+    DrawSeg(dc, RECT{ S(274), S(356), S(388), S(390) }, kLangLabel[LANG_ZH_TW], g_cfgEdit.lang == LANG_ZH_TW);
+    DrawSeg(dc, RECT{ S(392), S(356), S(486), S(390) }, kLangLabel[LANG_EN],    g_cfgEdit.lang == LANG_EN);
+    DrawSeg(dc, RECT{ S(490), S(356), S(564), S(390) }, kLangLabel[LANG_JA],    g_cfgEdit.lang == LANG_JA);
 
-    DrawTextIn(dc, L"恢复默认", RECT{ S(36), S(380), S(130), S(416) }, g_fCardSub,
+    FillRound(dc, RECT{ S(36), S(446), rc.right - S(36), S(448) }, 1, C_BORDER);
+
+    DrawTextIn(dc, Tr(L"恢复默认"), RECT{ S(36), S(470), S(150), S(506) }, g_fCardSub,
                g_setHover == SID_RESET ? C_ACCENT : C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
 
-    RECT rCancel{ S(356), S(380), S(448), S(416) };
+    RECT rCancel{ S(356), S(470), S(448), S(506) };
     FillRound(dc, rCancel, S(8), g_setHover == SID_CANCEL ? RGB(45, 51, 60) : C_PANEL);
     StrokeRound(dc, rCancel, S(8), C_BORDER, 1);
-    DrawTextIn(dc, L"取消", rCancel, g_fBtn, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, Tr(L"取消"), rCancel, g_fBtn, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
-    RECT rSave{ S(456), S(380), S(564), S(416) };
+    RECT rSave{ S(456), S(470), S(564), S(506) };
     FillRound(dc, rSave, S(8), g_setHover == SID_SAVE ? C_ACCENT_HI : C_ACCENT);
-    DrawTextIn(dc, L"保存", rSave, g_fBtn, RGB(255, 255, 255), DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, Tr(L"保存"), rSave, g_fBtn, RGB(255, 255, 255), DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
     EndPaint(hwnd, &ps);
 }
@@ -1816,7 +2118,7 @@ static void ChooseOutDir(HWND owner)
 {
     BROWSEINFOW bi{};
     bi.hwndOwner = owner;
-    bi.lpszTitle = L"选择压缩包的保存文件夹";
+    bi.lpszTitle = Tr(L"选择压缩包的保存文件夹");
     bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
     LPITEMIDLIST idl = SHBrowseForFolderW(&bi);
     if (idl)
@@ -1880,24 +2182,50 @@ static LRESULT CALLBACK SetProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             break;
         case SID_CHANGE: ChooseOutDir(hwnd); break;
         case SID_AUTOOPEN: g_cfgEdit.openAfter = !g_cfgEdit.openAfter; break;
-        case SID_RESET: g_cfgEdit = AppSettings{}; break;
+        case SID_LANG0: g_cfgEdit.lang = LANG_ZH_CN; g_lang = LANG_ZH_CN; break;
+        case SID_LANG1: g_cfgEdit.lang = LANG_ZH_TW; g_lang = LANG_ZH_TW; break;
+        case SID_LANG2: g_cfgEdit.lang = LANG_EN;    g_lang = LANG_EN;    break;
+        case SID_LANG3: g_cfgEdit.lang = LANG_JA;    g_lang = LANG_JA;    break;
+        case SID_RESET:
+        {
+            int keepLang = g_cfg.lang;      // 恢复默认不把语言重置掉
+            g_cfgEdit = AppSettings{};
+            g_cfgEdit.lang = keepLang;
+            g_lang = (Lang)keepLang;
+            break;
+        }
         case SID_CANCEL:
+            g_lang = (Lang)g_cfg.lang;
+            InvalidateRect(g_hwnd, nullptr, FALSE);
             DestroyWindow(hwnd);
             return 0;
         case SID_SAVE:
+        {
+            int oldLang = g_cfg.lang;
             g_cfg = g_cfgEdit;
+            g_cfg.lang = g_cfgEdit.lang;
+            g_lang = (Lang)g_cfg.lang;
             if (g_cfg.outMode == 1 && g_cfg.outDir.empty())
                 g_cfg.outMode = 0;
             SaveSettings();
             {
-                wstring back;
                 wchar_t tmp[16] = {};
                 GetPrivateProfileStringW(L"general", L"level", L"?", tmp, 16, SettingsFile().c_str());
-                back = tmp;
-                Out(L"[设置] 已保存到 " + SettingsFile() + L"（回读 level=" + back + L"）");
+                Out(FmtS(Tr(L"[设置] 已保存到 %s（回读 level=%s）"),
+                         { SettingsFile(), wstring(tmp) }));
             }
+            // 换了语言：底栏状态行和设置窗标题要跟着变，日志里已经写下的旧语言内容保持原样
+            if (oldLang != g_cfg.lang)
+            {
+                if (!g_busy)
+                    g_status = g_hasResult ? Tr(L"完成，点「打开位置」就能找到结果")
+                                           : Tr(L"把文件或文件夹拖到窗口里，或点下面的按钮开始");
+                SetWindowTextW(hwnd, Tr(L"设置"));
+            }
+            InvalidateRect(g_hwnd, nullptr, FALSE);
             DestroyWindow(hwnd);
             return 0;
+        }
         }
 
         InvalidateRect(hwnd, nullptr, FALSE);
@@ -1955,7 +2283,7 @@ static void ShowSettings()
     int x = pr.left + ((pr.right - pr.left) - w) / 2;
     int y = pr.top + ((pr.bottom - pr.top) - h) / 2;
 
-    g_setWnd = CreateWindowExW(0, L"XiaoChenZipSettings", L"设置", style, x, y, w, h,
+    g_setWnd = CreateWindowExW(0, L"XiaoChenZipSettings", Tr(L"设置"), style, x, y, w, h,
                                g_hwnd, nullptr, hinst, nullptr);
     if (!g_setWnd)
         return;
@@ -2022,17 +2350,20 @@ static int RunGui(const wchar_t* initialPath)
     CreateFonts();
     LayoutZones();
 
+    g_status = Tr(L"把文件或文件夹拖到窗口里，或点下面的按钮开始");
+
     g_edit = CreateWindowExW(0, L"EDIT", L"",
                              WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
                              0, 0, 0, 0, g_hwnd, (HMENU)1, hinst, nullptr);
     SendMessageW(g_edit, WM_SETFONT, (WPARAM)g_fLog, TRUE);
     UpdateEditPosition(g_hwnd);
-    AppendLog(L"就绪。拖入文件或文件夹，或用上面的按钮选择，然后点「压缩为 ZIP」。");
+    AppendLog(FmtS(Tr(L"就绪。拖入文件或文件夹，或用上面的按钮选择，然后点「压缩为 %s」。"),
+                   { wstring(CurFmt().label) }));
 
     if (initialPath && *initialPath)
     {
         g_path = initialPath;
-        SetStatus(L"已选择：" + fs::path(g_path).filename().wstring());
+        SetStatus(Tr(L"已选择：") + fs::path(g_path).filename().wstring());
     }
 
     ShowWindow(g_hwnd, SW_SHOW);
@@ -2113,7 +2444,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
         else if (low == L"tzst" || low == L"tar.zst") idx = 6;
         if (idx < 0)
         {
-            Line(L"不认识的格式：" + fmtArg);
+            Line(FmtS(Tr(L"不认识的格式：%s"), { fmtArg }));
             Usage();
             LocalFree(argv);
             return 1;

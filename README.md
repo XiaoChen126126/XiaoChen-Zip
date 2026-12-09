@@ -4,6 +4,8 @@
 
 面向日常办公场景做的（课件、试卷、作业打包），双击就开，拖进去就能压。
 
+v1.4 起支持四种界面语言：简体中文 / 繁體中文 / English / 日本語，安装时选，装完也能在设置里换。
+
 ![主界面](docs/main.png)
 
 ![格式选择](docs/format-menu.png)
@@ -12,9 +14,24 @@
 
 不想自己编译的话，直接去 [Releases](https://github.com/XiaoChen126126/XiaoChen-Zip/releases/latest) 下载：
 
-- `XiaoChen-Zip-v1.3-Setup.exe` —— 安装包，装到 `C:\Program Files\XiaoChen Zip`，带开始菜单快捷方式
+- `XiaoChen-Zip-v1.4-Setup.exe` —— 安装包（安装界面可选四种语言），装到 `C:\Program Files\XiaoChen Zip`，带开始菜单快捷方式
 - `XiaoChen-Zip-standalone.exe` —— 免安装单文件版，双击就能用
 - `XiaoChen-Zip-UserGuide.txt` —— 中文使用说明
+
+## 界面语言
+
+安装界面第一页可以选 简体中文 / 繁體中文 / English / 日本語，安装向导本身和装好后的程序都跟着这个选择走。
+装完想换：主窗口右上角「设置」→「语言」那一行点另一种，界面立刻切换，点「保存」下次打开还是它。
+
+语言选择存在两处，程序按「`settings.ini` → 注册表 `HKCU\Software\XiaoChen Zip` 的 `Lang` → 系统语言」的顺序取第一个有值的，
+所以旧版本升级上来、或者 ini 被删掉，都不会丢掉语言设置。
+
+![英文界面](docs/lang-en.png)
+
+![设置里的语言选择](docs/lang-settings.png)
+
+![日文界面](docs/lang-ja.png)
+
 
 ## 功能
 
@@ -47,7 +64,7 @@ zip、7z、rar、tar、tar.gz、tar.bz2、tar.xz、tar.zst、tgz、tbz2、txz、
 
 **设置**
 
-压缩强度、压缩包保存位置（同目录 / 指定目录）、完成后自动打开结果、默认压缩格式。
+压缩强度、压缩包保存位置（同目录 / 指定目录）、完成后自动打开结果、默认压缩格式、界面语言。
 配置落在 `%APPDATA%\XiaoChen Zip\settings.ini`，不上传、不联网。
 
 **命令行**
@@ -70,6 +87,8 @@ XiaoChen Zip.exe  -h                          帮助
 - **文件名编码**：创建 ZIP 时加 `--options zip:hdrcharset=UTF-8`，中文名在 Windows / 手机 / 其他工具里都不乱码；读取 `tar.exe` 输出时先按 UTF-8 严格解析，失败再回退本地代码页（GBK）
 - **ZIP 目录解析**：自实现（EOCD 反向搜索 + 中央目录遍历），用于统计每项原始大小、压缩后大小和整体压缩率
 - **设置持久化**：`GetPrivateProfile*` / `WritePrivateProfileString*`
+- **多语言**：不做资源文件或 DLL 拆分，直接把简体中文原句当 key，查一张四列的对照表（简 / 繁 / EN / JA），查不到就回落到中文；
+  带变量的句子走 `FmtS()` 逐个替换 `%s`，所以排版宽度不用重算。约 140 条文案，全部在本进程内切换，不重启窗口
 
 ## 目录结构
 
@@ -77,7 +96,7 @@ XiaoChen Zip.exe  -h                          帮助
 XiaoChen Zip/
 ├─ XiaoChen Zip.slnx               # VS 2026 解决方案
 ├─ XiaoChen Zip/
-│  ├─ XiaoChen Zip.cpp             # 全部源码（约 1900 行）
+│  ├─ XiaoChen Zip.cpp             # 全部源码（约 2400 行）
 │  ├─ XiaoChen Zip.vcxproj
 │  ├─ XiaoChen Zip.rc              # 图标资源
 │  ├─ app.ico                      # 多尺寸图标
@@ -104,7 +123,7 @@ XiaoChen Zip/
 
 ## 打安装包
 
-需要 [Inno Setup 6](https://jrsoftware.org/isinfo.php)，并放入简体中文语言包 `ChineseSimplified.isl`。
+需要 [Inno Setup 6](https://jrsoftware.org/isinfo.php)，并把 `ChineseSimplified.isl`、`ChineseTraditional.isl` 放进 Inno 的 `Languages` 目录（`Japanese.isl` 自带，英文用自带的 `Default.isl`）。
 
 ```powershell
 & "ISCC.exe" "安装包\XiaoChen Zip 安装包.iss"

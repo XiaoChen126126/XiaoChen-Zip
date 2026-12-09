@@ -131,6 +131,14 @@ XiaoChen Zip/
 
 安装包会读取 `x64\Release\XiaoChen Zip.exe`，所以先编译再打包。
 
+## 数字签名
+
+`Release` 里的安装包、单文件版都带 Authenticode 签名，签名者 `CN=XiaoChen Zip`，SHA256 + DigiCert 时间戳。
+
+这是**自签名证书**：签名本身可以验证文件没被改动，但 Windows 默认不信任自签根，所以属性里会写「无法验证发布者」。
+想在本机看到「已验证发布者 XiaoChen Zip」，把 `XiaoChen-Zip-CodeSigning.cer` 装进「受信任的根证书颁发机构」即可（只需一次）。
+要彻底消除提示，需要购买商业 OV / EV 代码签名证书。
+
 ## 兼容性
 
 Windows 10 1803 及以上（依赖系统自带的 `tar.exe`）。已测：Windows 11 专业版 + VS 2026 18.12.1。

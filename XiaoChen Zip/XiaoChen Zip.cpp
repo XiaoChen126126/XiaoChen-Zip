@@ -215,6 +215,14 @@ static const TrRow kTr[] =
     { L"文本文件", L"文字檔案", L"Text file", L"テキストファイル" },
     { L"用系统程序打开", L"用系統程式開啟", L"Open with default app", L"既定のアプリで開く" },
     { L"关闭", L"關閉", L"Close", L"閉じる" },
+    { L"正在扫描…", L"正在掃描…", L"Scanning…", L"スキャン中…" },
+    { L"尚未扫描", L"尚未掃描", L"Not scanned yet", L"未スキャン" },
+    { L"未发现威胁", L"未發現威脅", L"No threat found", L"脅威は検出されませんでした" },
+    { L"发现威胁", L"發現威脅", L"Threat found", L"脅威を検出" },
+    { L"微软引擎不可用", L"微軟引擎不可用", L"Defender engine unavailable", L"Defender エンジンが使えません" },
+    { L"扫描未完成", L"掃描未完成", L"Scan incomplete", L"スキャン未完了" },
+    { L"这个文件可能有害，仍要打开吗？", L"這個檔案可能有害，仍要開啟嗎？", L"This file may be harmful. Open it anyway?", L"このファイルは有害かもしれません。それでも開きますか？" },
+    { L"再确认一次：真的要用系统程序运行它吗？", L"再確認一次：真的要用系統程式執行它嗎？", L"Confirm again: really run it with the system program?", L"もう一度確認：本当に既定のアプリで実行しますか？" },
     { L"输入密码", L"輸入密碼", L"Enter password", L"パスワードを入力" },
     { L"确定", L"確定", L"OK", L"OK" },
     { L"文件关联", L"檔案關聯", L"File association", L"ファイルの関連付け" },
@@ -348,6 +356,66 @@ static const TrXRow kTrX[] =
       L"فتح بالتطبيق الافتراضي", L"Mở bằng ứng dụng mặc định",
       L"Buka dengan aplikasi default", L"เปิดด้วยโปรแกรมเริ่มต้น",
       L"Varsayılan uygulamayla aç" },
+
+    { L"Scanning…",
+      L"검사 중…", L"Analyse en cours…", L"Wird geprüft…", L"Analizando…",
+      L"Verificando…", L"Проверка…", L"Scansione…", L"جارٍ الفحص…",
+      L"Đang quét…", L"Memindai…", L"กำลังสแกน…", L"Taranıyor…" },
+
+    { L"Not scanned yet",
+      L"아직 검사 안 함", L"Pas encore analysé", L"Noch nicht geprüft", L"Sin analizar",
+      L"Ainda não verificado", L"Ещё не проверено", L"Non ancora analizzato", L"لم يُفحص بعد",
+      L"Chưa quét", L"Belum dipindai", L"ยังไม่ได้สแกน", L"Henüz taranmadı" },
+
+    { L"No threat found",
+      L"위협 없음", L"Aucune menace", L"Keine Bedrohung gefunden", L"Sin amenazas",
+      L"Nenhuma ameaça", L"Угроз не найдено", L"Nessuna minaccia", L"لا تهديدات",
+      L"Không phát hiện mối đe dọa", L"Tidak ada ancaman", L"ไม่พบภัยคุกคาม", L"Tehdit bulunmadı" },
+
+    { L"Threat found",
+      L"위협 발견", L"Menace détectée", L"Bedrohung gefunden", L"Amenaza detectada",
+      L"Ameaça detectada", L"Обнаружена угроза", L"Minaccia rilevata", L"تم العثور على تهديد",
+      L"Phát hiện mối đe dọa", L"Ancaman ditemukan", L"พบภัยคุกคาม", L"Tehdit bulundu" },
+
+    { L"Defender engine unavailable",
+      L"Defender 엔진 사용 불가", L"Moteur Defender indisponible", L"Defender-Engine nicht verfügbar",
+      L"Motor Defender no disponible", L"Mecanismo Defender indisponível",
+      L"Движок Defender недоступен", L"Motore Defender non disponibile",
+      L"محرك Defender غير متاح", L"Bộ quét Defender không dùng được",
+      L"Mesin Defender tidak tersedia", L"เอนจิน Defender ใช้งานไม่ได้",
+      L"Defender motoru kullanılamıyor" },
+
+    { L"Scan incomplete",
+      L"검사 미완료", L"Analyse incomplète", L"Prüfung unvollständig", L"Análisis incompleto",
+      L"Verificação incompleta", L"Проверка не завершена", L"Scansione incompleta",
+      L"الفحص غير مكتمل", L"Quét chưa xong", L"Pemindaian belum selesai",
+      L"สแกนไม่เสร็จ", L"Tarama tamamlanmadı" },
+
+    { L"This file may be harmful. Open it anyway?",
+      L"이 파일은 위험할 수 있습니다. 그래도 여시겠습니까?",
+      L"Ce fichier peut être dangereux. L'ouvrir quand même ?",
+      L"Diese Datei kann schädlich sein. Trotzdem öffnen?",
+      L"Este archivo puede ser peligroso. ¿Abrirlo igualmente?",
+      L"Este arquivo pode ser perigoso. Abrir mesmo assim?",
+      L"Этот файл может быть опасен. Всё равно открыть?",
+      L"Questo file può essere dannoso. Aprire comunque?",
+      L"قد يكون هذا الملف خطيرًا. هل تريد فتحه على أي حال؟",
+      L"Tệp này có thể có hại. Vẫn mở chứ?", L"Berkas ini mungkin berbahaya. Tetap buka?",
+      L"ไฟล์นี้อาจเป็นอันตราย เปิดต่อหรือไม่", L"Bu dosya zararlı olabilir. Yine de açılsın mı?" },
+
+    { L"Confirm again: really run it with the system program?",
+      L"다시 확인: 정말 시스템 프로그램으로 실행하시겠습니까?",
+      L"Confirmer encore : vraiment l'exécuter avec le programme système ?",
+      L"Nochmals bestätigen: wirklich mit dem Systemprogramm ausführen?",
+      L"Confirmar otra vez: ¿ejecutarlo realmente con el programa del sistema?",
+      L"Confirmar de novo: executar mesmo com o programa do sistema?",
+      L"Подтвердите ещё раз: действительно запустить системной программой?",
+      L"Conferma di nuovo: eseguirlo davvero con il programma di sistema?",
+      L"تأكيد مرة أخرى: هل تريد تشغيله ببرنامج النظام حقًا؟",
+      L"Xác nhận lần nữa: thật sự chạy bằng chương trình hệ thống?",
+      L"Konfirmasi lagi: benar-benar jalankan dengan program sistem?",
+      L"ยืนยันอีกครั้ง จะเปิดด้วยโปรแกรมของระบบจริงหรือ",
+      L"Bir daha onayla: gerçekten sistem programıyla çalıştırılsın mı?" },
 
     { L"Close",
       L"닫기", L"Fermer", L"Schließen", L"Cerrar", L"Fechar", L"Закрыть",
@@ -2302,19 +2370,19 @@ static wstring FindDefender()
     return wstring();
 }
 
-static int ScanWithDefender(const fs::path& target)
+static int ScanWithDefender(const fs::path& target, bool verbose = true)
 {
     std::error_code ec;
     if (!fs::exists(target, ec))
     {
-        Line(FmtS(Tr(L"找不到这个路径：%s"), { target.wstring() }));
+        if (verbose) Line(FmtS(Tr(L"找不到这个路径：%s"), { target.wstring() }));
         return 1;
     }
 
     wstring mp = FindDefender();
     if (mp.empty())
     {
-        Line(Tr(L"本机找不到 Windows Defender 的扫描程序（MpCmdRun.exe），没法扫描。"));
+        if (verbose) Line(Tr(L"本机找不到 Windows Defender 的扫描程序（MpCmdRun.exe），没法扫描。"));
         return 2;
     }
 
@@ -2337,13 +2405,19 @@ static int ScanWithDefender(const fs::path& target)
     }
     if (!serviceRunning)
     {
-        Line(Tr(L"本机的 Windows Defender 没在运行（多半装了别的杀毒软件），微软引擎调不动。"));
-        Line(Tr(L"想用微软引擎，去「Windows 安全中心」把防病毒打开，或者先卸掉第三方杀软再试。"));
+        if (verbose)
+        {
+            Line(Tr(L"本机的 Windows Defender 没在运行（多半装了别的杀毒软件），微软引擎调不动。"));
+            Line(Tr(L"想用微软引擎，去「Windows 安全中心」把防病毒打开，或者先卸掉第三方杀软再试。"));
+        }
         return 3;
     }
 
-    Line(FmtS(Tr(L"正在用 Windows Defender 扫描：%s"), { target.wstring() }));
-    Line(Tr(L"第一次扫描可能要十几秒，请稍等"));
+    if (verbose)
+    {
+        Line(FmtS(Tr(L"正在用 Windows Defender 扫描：%s"), { target.wstring() }));
+        Line(Tr(L"第一次扫描可能要十几秒，请稍等"));
+    }
 
     auto begin = std::chrono::steady_clock::now();
     wstring cmd = Quote(mp) + L" -Scan -ScanType 3 -File " + Quote(target.wstring());
@@ -2351,14 +2425,17 @@ static int ScanWithDefender(const fs::path& target)
     wstring output;
     if (!RunHidden(cmd, code, output))
     {
-        Line(Tr(L"启动扫描程序失败。"));
+        if (verbose) Line(Tr(L"启动扫描程序失败。"));
         return 3;
     }
 
     double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
-    wchar_t buf[80];
-    swprintf_s(buf, 80, Tr(L"耗时 %.2f 秒"), seconds);
-    Line(wstring(buf));
+    if (verbose)
+    {
+        wchar_t buf[80];
+        swprintf_s(buf, 80, Tr(L"耗时 %.2f 秒"), seconds);
+        Line(wstring(buf));
+    }
 
     wstring low = output;
     for (auto& c : low) c = towlower(c);
@@ -2366,21 +2443,24 @@ static int ScanWithDefender(const fs::path& target)
 
     if (code == 0 || has(L"no threat") || has(L"no virus") || has(L"clean"))
     {
-        Line(Tr(L"扫描完成：没有发现威胁"));
+        if (verbose) Line(Tr(L"扫描完成：没有发现威胁"));
         return 0;
     }
     if (has(L"threat") || has(L"virus") || has(L"malware"))
     {
-        Line(Tr(L"扫描完成：发现威胁，Windows 安全中心会按它的策略处理"));
+        if (verbose) Line(Tr(L"扫描完成：发现威胁，Windows 安全中心会按它的策略处理"));
         return 5;
     }
 
-    Line(FmtS(Tr(L"扫描没能完成，返回码：%s"), { std::to_wstring(code) }));
-    if (!output.empty())
+    if (verbose)
     {
-        wstring tail = output;
-        if (tail.size() > 400) tail = tail.substr(tail.size() - 400);
-        Line(tail);
+        Line(FmtS(Tr(L"扫描没能完成，返回码：%s"), { std::to_wstring(code) }));
+        if (!output.empty())
+        {
+            wstring tail = output;
+            if (tail.size() > 400) tail = tail.substr(tail.size() - 400);
+            Line(tail);
+        }
     }
     return 4;
 }
@@ -3738,6 +3818,17 @@ static Gdiplus::Image* g_pvImg = nullptr;
 static bool g_pvShowImg = false;
 static wstring g_pvInfo;
 static int g_pvHover = 0;
+static int g_pvScan = -1;          // -1 未扫 / 0 干净 / 5 有威胁 / 2,3 引擎不可用 / 1,4 未完成
+static bool g_pvScanning = false;  // 正在扫（footer 显示「扫描中」）
+
+// 列表和文本全部自己画，不用系统列表框／编辑框：那两种控件重画时必然先擦背景，就是「闪」
+static wstring g_pvText;           // 右侧当前文本
+static vector<wstring> g_pvLines;  // 按行切好，画的时候只画看得见的那几行
+static int g_pvSel = -1;           // 选中项
+static int g_pvListTop = 0;        // 列表第一行索引
+static int g_pvTextTop = 0;        // 文本滚动像素
+static int g_pvDrag = 0;           // 1 拖列表滚动条 2 拖文本滚动条
+static int g_pvDragOff = 0;
 
 static const int PV_W = 900;
 static const int PV_H = 580;
@@ -3837,12 +3928,112 @@ static wstring HexDump(const std::vector<unsigned char>& b, size_t maxBytes)
     return out;
 }
 
+static void PvSplitLines();
+
 static void PvSetText(const wstring& text)
 {
-    if (g_pvEdit)
+    g_pvText = text;
+    PvSplitLines();
+    g_pvTextTop = 0;
+}
+
+static RECT PvStatusRect() { return RECT{ S(340), S(498), S(PV_W - 240), S(524) }; }
+
+static void PvInvalidateBody();
+
+// ---- 自绘尺寸
+static int PvRowH() { return S(24); }
+static int PvLineH() { return S(18); }
+static int PvBarW() { return S(8); }
+
+static int PvListRows()
+{
+    RECT r = PvListRect();
+    int inner = (r.bottom - r.top) - S(8);
+    int n = inner / PvRowH();
+    return n < 1 ? 1 : n;
+}
+
+static int PvListMaxTop()
+{
+    int m = (int)g_pvNames.size() - PvListRows();
+    return m < 0 ? 0 : m;
+}
+
+static RECT PvListTrack()
+{
+    RECT r = PvListRect();
+    return RECT{ r.right - S(12), r.top + S(6), r.right - S(4), r.bottom - S(6) };
+}
+
+static RECT PvTextInner()
+{
+    RECT v = PvViewRect();
+    return RECT{ v.left + S(10), v.top + S(8), v.right - S(14), v.bottom - S(8) };
+}
+
+static RECT PvTextTrack()
+{
+    RECT v = PvViewRect();
+    return RECT{ v.right - S(12), v.top + S(8), v.right - S(4), v.bottom - S(8) };
+}
+
+static int PvTextMaxTop()
+{
+    int viewH = PvTextInner().bottom - PvTextInner().top;
+    int total = (int)g_pvLines.size() * PvLineH();
+    return total > viewH ? total - viewH : 0;
+}
+
+// 通用滚动条滑块：total 总量、view 可见量、pos 当前位置
+static RECT PvThumb(RECT track, int total, int view, int pos)
+{
+    int len = track.bottom - track.top;
+    if (total <= view || total <= 0 || len <= 0)
+        return RECT{ track.left, track.top, track.right, track.bottom };
+    int h = len * view / total;
+    if (h < S(28)) h = S(28);
+    if (h > len) h = len;
+    int maxPos = total - view;
+    int span = len - h;
+    int y = track.top + (maxPos > 0 ? (int)((double)span * pos / maxPos) : 0);
+    return RECT{ track.left, y, track.right, y + h };
+}
+
+static void PvSplitLines()
+{
+    g_pvLines.clear();
+    wstring cur;
+    for (size_t i = 0; i < g_pvText.size(); ++i)
     {
-        ShowWindow(g_pvEdit, SW_SHOW);
-        SetWindowTextW(g_pvEdit, text.c_str());
+        wchar_t ch = g_pvText[i];
+        if (ch == L'\r') continue;
+        if (ch == L'\n') { g_pvLines.push_back(cur); cur.clear(); }
+        else cur += ch;
+    }
+    g_pvLines.push_back(cur);
+}
+
+// 点中一项就顺手扫一遍；结果是给「用系统程序打开」当门槛用的
+static void PvScanCurrent()
+{
+    g_pvScan = -1;
+    if (g_pvCurrent.empty()) return;
+
+    g_pvScan = -2;   // -2 = 正在扫
+    if (g_pvWnd)
+    {
+        RECT r = PvStatusRect();
+        InvalidateRect(g_pvWnd, &r, FALSE);
+        UpdateWindow(g_pvWnd);
+    }
+
+    g_pvScan = ScanWithDefender(fs::path(g_pvCurrent), false);
+
+    if (g_pvWnd)
+    {
+        RECT r = PvStatusRect();
+        InvalidateRect(g_pvWnd, &r, FALSE);
     }
 }
 
@@ -3852,9 +4043,10 @@ static bool LoadPreviewEntry()
     g_pvShowImg = false;
     g_pvCurrent.clear();
     g_pvInfo.clear();
+    g_pvScan = -1;
 
-    if (!g_pvList) return false;
-    int sel = (int)SendMessageW(g_pvList, LB_GETCURSEL, 0, 0);
+    if (g_pvSel < 0) return false;
+    int sel = g_pvSel;
     if (sel < 0 || sel >= (int)g_pvNames.size())
     {
         PvSetText(L"");
@@ -3871,7 +4063,7 @@ static bool LoadPreviewEntry()
         {
             g_pvInfo = Tr(L"这是一个目录，没有内容可预览");
             PvSetText(g_pvInfo);
-            InvalidateRect(g_pvWnd, nullptr, FALSE);
+            PvInvalidateBody();
             return true;
         }
 
@@ -3930,12 +4122,12 @@ static bool LoadPreviewEntry()
         if (g_pvImg && g_pvImg->GetLastStatus() == Gdiplus::Ok)
         {
             g_pvShowImg = true;
-            if (g_pvEdit) ShowWindow(g_pvEdit, SW_HIDE);
             wchar_t buf[80];
             swprintf_s(buf, 80, L"%u x %u  ·  %s", g_pvImg->GetWidth(), g_pvImg->GetHeight(),
                        SizeText(size).c_str());
             g_pvInfo = wstring(buf);
-            InvalidateRect(g_pvWnd, nullptr, FALSE);
+            PvInvalidateBody();
+            PvScanCurrent();
             return true;
         }
         delete g_pvImg;
@@ -3946,7 +4138,8 @@ static bool LoadPreviewEntry()
     {
         g_pvInfo = FmtS(Tr(L"文件太大（%s），预览只做文字和图片，这么大的请解压后再看"), { SizeText(size) });
         PvSetText(g_pvInfo);
-        InvalidateRect(g_pvWnd, nullptr, FALSE);
+        PvInvalidateBody();
+        PvScanCurrent();
         return true;
     }
 
@@ -3973,27 +4166,108 @@ static bool LoadPreviewEntry()
         g_pvInfo = FmtS(Tr(L"文本文件（%s）"), { SizeText(size) });
         PvSetText(g_pvInfo + L"\r\n\r\n" + text);
     }
-    InvalidateRect(g_pvWnd, nullptr, FALSE);
+    PvInvalidateBody();
+    PvScanCurrent();
     return true;
 }
 
-static void LayoutPv(HWND hwnd)
+static void LayoutPv(HWND)
 {
-    RECT lr = PvListRect(), vr = PvViewRect();
-    if (g_pvList)
-        SetWindowPos(g_pvList, nullptr, lr.left, lr.top, lr.right - lr.left, lr.bottom - lr.top,
-                     SWP_NOZORDER);
-    if (g_pvEdit)
-        SetWindowPos(g_pvEdit, nullptr, vr.left + S(6), vr.top + S(6),
-                     vr.right - vr.left - S(12), vr.bottom - vr.top - S(12), SWP_NOZORDER);
+    // 列表和文本都改成自绘了，没有子窗口要排
+}
+
+static void DrawPvList(HDC dc)
+{
+    RECT r = PvListRect();
+    FillRound(dc, r, S(10), C_PANEL2);
+    StrokeRound(dc, r, S(10), C_BORDER, 1);
+
+    int rows = PvListRows();
+    int maxTop = PvListMaxTop();
+    if (g_pvListTop > maxTop) g_pvListTop = maxTop;
+    if (g_pvListTop < 0) g_pvListTop = 0;
+
+    int rowH = PvRowH();
+    for (int i = 0; i < rows; ++i)
+    {
+        int idx = g_pvListTop + i;
+        if (idx >= (int)g_pvNames.size()) break;
+        RECT ir{ r.left + S(6), r.top + S(4) + i * rowH, r.right - S(14), r.top + S(4) + (i + 1) * rowH };
+        bool sel = (idx == g_pvSel);
+        if (sel) FillRound(dc, ir, S(6), C_ACCENT);
+        wstring nm = g_pvNames[idx];
+        DrawTextIn(dc, ShortName(nm, 44), RECT{ ir.left + S(8), ir.top, ir.right - S(4), ir.bottom },
+                   g_fLog, sel ? RGB(255, 255, 255) : C_TEXT,
+                   DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    }
+
+    if ((int)g_pvNames.size() > rows)
+    {
+        RECT track = PvListTrack();
+        FillRound(dc, track, S(3), RGB(26, 30, 36));
+        RECT th = PvThumb(track, (int)g_pvNames.size(), rows, g_pvListTop);
+        FillRound(dc, th, S(3), g_pvDrag == 1 ? C_ACCENT_HI : RGB(70, 76, 86));
+    }
+}
+
+static void DrawPvText(HDC dc)
+{
+    RECT v = PvViewRect();
+    FillRound(dc, v, S(10), C_PANEL2);
+    StrokeRound(dc, v, S(10), C_BORDER, 1);
+
+    RECT in = PvTextInner();
+    int lineH = PvLineH();
+    int viewH = in.bottom - in.top;
+    int maxTop = PvTextMaxTop();
+    if (g_pvTextTop > maxTop) g_pvTextTop = maxTop;
+    if (g_pvTextTop < 0) g_pvTextTop = 0;
+
+    HRGN clip = CreateRectRgn(in.left, in.top, in.right, in.bottom);
+    SelectClipRgn(dc, clip);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, C_TEXT);
+    HFONT oldFont = (HFONT)SelectObject(dc, g_fLog);
+
+    int first = g_pvTextTop / lineH;
+    int count = viewH / lineH + 2;
+    int offset = g_pvTextTop % lineH;
+    for (int i = 0; i < count; ++i)
+    {
+        int li = first + i;
+        if (li >= (int)g_pvLines.size()) break;
+        int y = in.top - offset + i * lineH;
+        RECT lr{ in.left, y, in.right, y + lineH };
+        ExtTextOutW(dc, lr.left + S(2), lr.top + S(1), ETO_CLIPPED, &lr,
+                    g_pvLines[li].c_str(), (UINT)g_pvLines[li].size(), nullptr);
+    }
+
+    SelectObject(dc, oldFont);
+    SelectClipRgn(dc, nullptr);
+    DeleteObject(clip);
+
+    if (maxTop > 0)
+    {
+        RECT track = PvTextTrack();
+        FillRound(dc, track, S(3), RGB(26, 30, 36));
+        RECT th = PvThumb(track, (int)g_pvLines.size() * lineH, viewH, g_pvTextTop);
+        FillRound(dc, th, S(3), g_pvDrag == 2 ? C_ACCENT_HI : RGB(70, 76, 86));
+    }
 }
 
 static void PaintPv(HWND hwnd)
 {
     PAINTSTRUCT ps;
-    HDC dc = BeginPaint(hwnd, &ps);
+    HDC pdc = BeginPaint(hwnd, &ps);
     RECT rc;
     GetClientRect(hwnd, &rc);
+
+    // 画到内存位图，最后一次性贴到窗口：打开、滚动、鼠标滑过都不再闪
+    int bw = rc.right > 0 ? rc.right : 1;
+    int bh = rc.bottom > 0 ? rc.bottom : 1;
+    HDC dc = CreateCompatibleDC(pdc);
+    HBITMAP bmp = CreateCompatibleBitmap(pdc, bw, bh);
+    HBITMAP obmp = (HBITMAP)SelectObject(dc, bmp);
 
     HBRUSH bg = CreateSolidBrush(C_BG);
     FillRect(dc, &rc, bg);
@@ -4005,6 +4279,8 @@ static void PaintPv(HWND hwnd)
                DT_LEFT | DT_SINGLELINE | DT_VCENTER);
     DrawTextIn(dc, ShortName(title, 70), RECT{ S(24), S(50), rc.right - S(24), S(72) }, g_fSub,
                C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    DrawPvList(dc);
 
     RECT vr = PvViewRect();
     if (g_pvShowImg && g_pvImg)
@@ -4031,10 +4307,33 @@ static void PaintPv(HWND hwnd)
             g.DrawImage(g_pvImg, Gdiplus::Rect(dx, dy, dw, dh));
         }
     }
+    else
+    {
+        DrawPvText(dc);
+    }
 
     if (!g_pvInfo.empty())
-        DrawTextIn(dc, ShortName(g_pvInfo, 96), RECT{ S(340), S(500), S(PV_W - 240), S(520) },
+        DrawTextIn(dc, ShortName(g_pvInfo, 76), RECT{ S(340), S(500), S(PV_W - 300), S(520) },
                    g_fCardSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    // 扫描结果（微软引擎）：绿=干净，红=有威胁，灰=引擎不可用
+    if (!g_pvCurrent.empty())
+    {
+        wstring note;
+        COLORREF col = C_SUB;
+        switch (g_pvScan)
+        {
+        case -2: note = Tr(L"正在扫描…"); break;
+        case -1: note = Tr(L"尚未扫描"); break;
+        case 0:  note = Tr(L"未发现威胁"); col = RGB(90, 200, 130); break;
+        case 5:  note = Tr(L"发现威胁"); col = RGB(240, 96, 96); break;
+        case 2:
+        case 3:  note = Tr(L"微软引擎不可用"); break;
+        default: note = Tr(L"扫描未完成"); break;
+        }
+        DrawTextIn(dc, note, PvStatusRect(), g_fCardSub, col,
+                   DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    }
 
     RECT openr = PvOpenRect();
     FillRound(dc, openr, S(8), g_pvHover == 1 ? RGB(45, 51, 60) : C_PANEL);
@@ -4044,6 +4343,11 @@ static void PaintPv(HWND hwnd)
     RECT closer = PvCloseRect();
     FillRound(dc, closer, S(8), g_pvHover == 2 ? C_ACCENT_HI : C_ACCENT);
     DrawTextIn(dc, Tr(L"关闭"), closer, g_fBtn, RGB(255, 255, 255), DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+    BitBlt(pdc, 0, 0, bw, bh, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, obmp);
+    DeleteObject(bmp);
+    DeleteDC(dc);
 
     EndPaint(hwnd, &ps);
 }
@@ -4059,31 +4363,46 @@ static LRESULT CALLBACK PvProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_ERASEBKGND:
         return 1;
 
-    case WM_CTLCOLORLISTBOX:
-        SetTextColor((HDC)wp, C_TEXT);
-        SetBkColor((HDC)wp, C_PANEL2);
-        return (LRESULT)g_brPanel2;
-
-    case WM_CTLCOLOREDIT:
-        SetTextColor((HDC)wp, C_TEXT);
-        SetBkColor((HDC)wp, C_PANEL2);
-        return (LRESULT)g_brPanel2;
-
-    case WM_CTLCOLORSTATIC:
-        SetTextColor((HDC)wp, C_TEXT);
-        SetBkColor((HDC)wp, C_PANEL2);
-        return (LRESULT)g_brPanel2;
-
-    case WM_COMMAND:
-        if (HIWORD(wp) == LBN_SELCHANGE && (HWND)lp == g_pvList)
-        {
-            LoadPreviewEntry();
-        }
-        return 0;
-
     case WM_MOUSEMOVE:
     {
         POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+
+        if (g_pvDrag == 1)
+        {
+            RECT track = PvListTrack();
+            RECT th = PvThumb(track, (int)g_pvNames.size(), PvListRows(), g_pvListTop);
+            int span = (track.bottom - track.top) - (th.bottom - th.top);
+            int maxTop = PvListMaxTop();
+            if (span > 0 && maxTop > 0)
+            {
+                double t = (double)(pt.y - g_pvDragOff - track.top) / span;
+                if (t < 0) t = 0;
+                if (t > 1) t = 1;
+                g_pvListTop = (int)(t * maxTop + 0.5);
+                RECT lr = PvListRect();
+                InvalidateRect(hwnd, &lr, FALSE);
+            }
+            return 0;
+        }
+        if (g_pvDrag == 2)
+        {
+            RECT track = PvTextTrack();
+            int viewH = PvTextInner().bottom - PvTextInner().top;
+            RECT th = PvThumb(track, (int)g_pvLines.size() * PvLineH(), viewH, g_pvTextTop);
+            int span = (track.bottom - track.top) - (th.bottom - th.top);
+            int maxTop = PvTextMaxTop();
+            if (span > 0 && maxTop > 0)
+            {
+                double t = (double)(pt.y - g_pvDragOff - track.top) / span;
+                if (t < 0) t = 0;
+                if (t > 1) t = 1;
+                g_pvTextTop = (int)(t * maxTop + 0.5);
+                RECT v = PvViewRect();
+                InvalidateRect(hwnd, &v, FALSE);
+            }
+            return 0;
+        }
+
         int h = 0;
         RECT o = PvOpenRect(), c = PvCloseRect();
         if (PtInRect(&o, pt)) h = 1;
@@ -4091,7 +4410,10 @@ static LRESULT CALLBACK PvProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (h != g_pvHover)
         {
             g_pvHover = h;
-            InvalidateRect(hwnd, nullptr, FALSE);
+            InflateRect(&o, 1, 1);
+            InflateRect(&c, 1, 1);
+            InvalidateRect(hwnd, &o, FALSE);
+            InvalidateRect(hwnd, &c, FALSE);
         }
         TRACKMOUSEEVENT tme{ sizeof(TRACKMOUSEEVENT), TME_LEAVE, hwnd, 0 };
         TrackMouseEvent(&tme);
@@ -4100,22 +4422,163 @@ static LRESULT CALLBACK PvProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     }
 
     case WM_MOUSELEAVE:
-        g_pvHover = 0;
-        InvalidateRect(hwnd, nullptr, FALSE);
+        if (g_pvDrag == 0)
+        {
+            g_pvHover = 0;
+            RECT o = PvOpenRect(), c = PvCloseRect();
+            InflateRect(&o, 1, 1);
+            InflateRect(&c, 1, 1);
+            InvalidateRect(hwnd, &o, FALSE);
+            InvalidateRect(hwnd, &c, FALSE);
+        }
+        return 0;
+
+    case WM_LBUTTONUP:
+        if (g_pvDrag)
+        {
+            g_pvDrag = 0;
+            ReleaseCapture();
+            RECT lr = PvListRect(), v = PvViewRect();
+            InvalidateRect(hwnd, &lr, FALSE);
+            InvalidateRect(hwnd, &v, FALSE);
+        }
+        return 0;
+
+    case WM_MOUSEWHEEL:
+    {
+        POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };   // 屏幕坐标
+        ScreenToClient(hwnd, &pt);
+        int step = GET_WHEEL_DELTA_WPARAM(wp) > 0 ? -3 : 3;
+        RECT lr = PvListRect(), vr = PvViewRect();
+        if (PtInRect(&lr, pt) && (int)g_pvNames.size() > PvListRows())
+        {
+            g_pvListTop += step;
+            InvalidateRect(hwnd, &lr, FALSE);
+        }
+        else if (PtInRect(&vr, pt) && !g_pvShowImg && PvTextMaxTop() > 0)
+        {
+            g_pvTextTop += step * PvLineH();
+            InvalidateRect(hwnd, &vr, FALSE);
+        }
+        return 0;
+    }
+
+    case WM_KEYDOWN:
+        if (wp == VK_DOWN || wp == VK_UP)
+        {
+            if (!g_pvNames.empty())
+            {
+                int step = (wp == VK_DOWN) ? 1 : -1;
+                int n = (int)g_pvNames.size();
+                int s = g_pvSel < 0 ? 0 : g_pvSel;
+                s += step;
+                if (s < 0) s = 0;
+                if (s >= n) s = n - 1;
+                if (s != g_pvSel)
+                {
+                    g_pvSel = s;
+                    if (g_pvSel < g_pvListTop) g_pvListTop = g_pvSel;
+                    if (g_pvSel >= g_pvListTop + PvListRows()) g_pvListTop = g_pvSel - PvListRows() + 1;
+                    RECT lr = PvListRect();
+                    InvalidateRect(hwnd, &lr, FALSE);
+                    LoadPreviewEntry();
+                }
+            }
+            return 0;
+        }
+        if (wp == VK_PRIOR || wp == VK_NEXT)
+        {
+            RECT vr = PvViewRect();
+            int page = (vr.bottom - vr.top) / PvLineH();
+            g_pvTextTop += (wp == VK_NEXT ? page : -page) * PvLineH();
+            InvalidateRect(hwnd, &vr, FALSE);
+            return 0;
+        }
         return 0;
 
     case WM_LBUTTONDOWN:
     {
         POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
-        RECT o = PvOpenRect(), c = PvCloseRect();
+        RECT o = PvOpenRect(), c = PvCloseRect(), lr = PvListRect(), vr = PvViewRect();
+
         if (PtInRect(&o, pt))
         {
             if (!g_pvCurrent.empty() && Exists(fs::path(g_pvCurrent)))
+            {
+                // 没有扫描结果就先扫一遍；扫出威胁要连问两次，第二次点「是」才放行
+                if (g_pvScan != 0 && g_pvScan != 2 && g_pvScan != 3)
+                    PvScanCurrent();
+
+                if (g_pvScan == 5)
+                {
+                    if (MessageBoxW(hwnd, Tr(L"这个文件可能有害，仍要打开吗？"), Tr(L"病毒扫描"),
+                                    MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+                        return 0;
+                    if (MessageBoxW(hwnd, Tr(L"再确认一次：真的要用系统程序运行它吗？"), Tr(L"再次确认"),
+                                    MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+                        return 0;
+                }
+
                 ShellExecuteW(nullptr, L"open", g_pvCurrent.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            }
+            return 0;
         }
-        else if (PtInRect(&c, pt))
+        if (PtInRect(&c, pt))
         {
             DestroyWindow(hwnd);
+            return 0;
+        }
+
+        if (PtInRect(&lr, pt))
+        {
+            int rows = PvListRows();
+            int total = (int)g_pvNames.size();
+
+            if (total > rows && pt.x >= lr.right - S(14))
+            {
+                RECT track = PvListTrack();
+                RECT th = PvThumb(track, total, rows, g_pvListTop);
+                if (PtInRect(&th, pt))
+                {
+                    g_pvDrag = 1;
+                    g_pvDragOff = pt.y - th.top;
+                    SetCapture(hwnd);
+                }
+                else
+                {
+                    g_pvListTop += (pt.y < th.top) ? -rows : rows;
+                    InvalidateRect(hwnd, &lr, FALSE);
+                }
+                return 0;
+            }
+
+            int idx = g_pvListTop + (pt.y - (lr.top + S(4))) / PvRowH();
+            if (idx >= 0 && idx < total && idx != g_pvSel)
+            {
+                g_pvSel = idx;
+                InvalidateRect(hwnd, &lr, FALSE);
+                LoadPreviewEntry();
+                InvalidateRect(hwnd, &lr, FALSE);
+            }
+            return 0;
+        }
+
+        if (PtInRect(&vr, pt) && !g_pvShowImg && PvTextMaxTop() > 0 && pt.x >= vr.right - S(14))
+        {
+            RECT track = PvTextTrack();
+            int viewH = PvTextInner().bottom - PvTextInner().top;
+            RECT th = PvThumb(track, (int)g_pvLines.size() * PvLineH(), viewH, g_pvTextTop);
+            if (PtInRect(&th, pt))
+            {
+                g_pvDrag = 2;
+                g_pvDragOff = pt.y - th.top;
+                SetCapture(hwnd);
+            }
+            else
+            {
+                g_pvTextTop += (pt.y < th.top) ? -viewH : viewH;
+                InvalidateRect(hwnd, &vr, FALSE);
+            }
         }
         return 0;
     }
@@ -4137,6 +4600,18 @@ static LRESULT CALLBACK PvProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+
+// 只把「内容区 + 扫描状态」刷一遍，不整窗重画
+static void PvInvalidateBody()
+{
+    if (!g_pvWnd) return;
+    RECT v = PvViewRect(), s = PvStatusRect();
+    InflateRect(&v, 2, 2);
+    InflateRect(&s, 2, 2);
+    InvalidateRect(g_pvWnd, &v, FALSE);
+    InvalidateRect(g_pvWnd, &s, FALSE);
 }
 
 static void OpenPreview()
@@ -4222,7 +4697,7 @@ static void OpenPreview()
         g_pvClassReady = true;
     }
 
-    DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
     RECT wr{ 0, 0, S(PV_W), S(PV_H) };
     AdjustWindowRectEx(&wr, style, FALSE, 0);
     int w = wr.right - wr.left;
@@ -4246,30 +4721,22 @@ static void OpenPreview()
     BOOL darkTitle = TRUE;
     DwmSetWindowAttribute(g_pvWnd, 20, &darkTitle, sizeof(darkTitle));
 
-    g_pvList = CreateWindowExW(0, L"LISTBOX", L"",
-                               WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT,
-                               0, 0, 0, 0, g_pvWnd, (HMENU)2, hinst, nullptr);
-    SendMessageW(g_pvList, WM_SETFONT, (WPARAM)g_fLog, TRUE);
+    g_pvList = nullptr;
+    g_pvEdit = nullptr;
+    g_pvText.clear();
+    g_pvLines.clear();
+    g_pvTextTop = 0;
+    g_pvDrag = 0;
 
-    g_pvEdit = CreateWindowExW(0, L"EDIT", L"",
-                               WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL |
-                               ES_AUTOHSCROLL | WS_VSCROLL,
-                               0, 0, 0, 0, g_pvWnd, (HMENU)3, hinst, nullptr);
-    SendMessageW(g_pvEdit, WM_SETFONT, (WPARAM)g_fLog, TRUE);
-
-    for (size_t i = 0; i < g_pvNames.size(); ++i)
-        SendMessageW(g_pvList, LB_ADDSTRING, 0, (LPARAM)g_pvNames[i].c_str());
-
-    LayoutPv(g_pvWnd);
+    g_pvListTop = 0;
+    g_pvSel = g_pvNames.empty() ? -1 : 0;
 
     if (!g_pvNames.empty())
-    {
-        SendMessageW(g_pvList, LB_SETCURSEL, 0, 0);
         LoadPreviewEntry();
-    }
 
     ShowWindow(g_pvWnd, SW_SHOW);
     UpdateWindow(g_pvWnd);
+    SetFocus(g_pvWnd);
 
     EnableWindow(g_hwnd, FALSE);
 

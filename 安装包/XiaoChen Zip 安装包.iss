@@ -1,11 +1,12 @@
 ﻿; XiaoChen Zip 安装包脚本（Inno Setup 6）
 ; 编译：ISCC.exe "XiaoChen Zip 安装包.iss"
-; v1.5：安装界面可选 13 种语言（简体/繁體/英/日/韩/法/德/西/葡/俄/意/阿/土），
+; v1.6：预览窗改为全自绘（点条目即解压并扫毒、扫到威胁连问两次、窗口打开和滚动不再闪）；
+;       安装界面可选 13 种语言（简体/繁體/英/日/韩/法/德/西/葡/俄/意/阿/土），
 ;       所选语言会写进 HKCU\Software\XiaoChen Zip 的 Lang 和 settings.ini 的 general/lang，
 ;       程序里还能在「设置」里切换全部 15 种界面语言（含越南语、印尼语）。
 
 #define AppName "XiaoChen Zip"
-#define AppVersion "1.5"
+#define AppVersion "1.6"
 #define AppPublisher "XiaoChen"
 #define AppExeName "XiaoChen Zip.exe"
 
@@ -15,7 +16,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
-VersionInfoVersion=1.5.0.0
+VersionInfoVersion=1.6.0.0
 VersionInfoDescription={#AppName} 安装程序
 VersionInfoProductName={#AppName}
 DefaultDirName={autopf}\{#AppName}

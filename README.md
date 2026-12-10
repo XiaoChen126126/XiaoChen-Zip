@@ -7,6 +7,10 @@
 v1.5 加了四样东西：包内文件预览、右键「打开方式」的文件关联、用微软引擎扫毒、压缩包密码；
 可写格式扩到 10 种，能读 30 多种；界面语言扩到 15 种，安装界面可选 13 种。
 
+v1.6 把预览窗整块重做了一遍：左边点任意条目就先解出来、立刻用微软引擎扫一遍，
+扫出威胁还坚持要打开会连问两次；列表和正文改成全部自绘（不再用系统的列表框和编辑框），
+打开窗口、切换条目、滚轮和拖动滚动条都不会再闪。
+
 ![主界面](docs/main.png)
 
 ![格式选择](docs/format-menu.png)
@@ -18,21 +22,14 @@ v1.5 加了四样东西：包内文件预览、右键「打开方式」的文件
 
 | 文件 | 说明 |
 | --- | --- |
-| `XiaoChen-Zip-v1.5-Setup-signed.exe` | 安装包，已签名 |
+| `XiaoChen-Zip-v1.6-Setup-signed.exe` | 安装包，已签名 |
 | `XiaoChen-Zip-standalone-signed.exe` | 免安装单文件版，已签名 |
-| `XiaoChen-Zip-v1.5-Setup.exe` | 安装包，未签名 |
+| `XiaoChen-Zip-v1.6-Setup.exe` | 安装包，未签名 |
 | `XiaoChen-Zip-standalone.exe` | 免安装单文件版，未签名 |
-| `XiaoChen-Zip-v1.5-Install-Helper.exe` | 一键安装助手，已签名（自动找本地安装包，没有就从镜像下载再装） |
-| `XiaoChen-Zip-v1.5-Install-Helper.bat` | 安装助手的 bat 原文（bat 不能签名，见下） |
 | `XiaoChen-Zip-UserGuide.txt` | 中文使用说明 |
 | `XiaoChen-Zip-CodeSigning.cer` | 签名用的自签证书（可选装进信任列表） |
 
 装到 `C:\Program Files\XiaoChen Zip`，带开始菜单快捷方式。
-
-安装助手是给「Release 网页打不开、只想双击就跑」的场景用的：`.bat` 是纯文本脚本，Windows 的代码签名只支持 exe/dll 这类程序文件，
-直接给 bat 签名会报 `0x80070032`，所以同一份脚本另做了一个把脚本原样嵌进去的小 exe 并签名，双击即可。
-两个文件里的脚本内容逐字节相同（可以用 `XiaoChen-Zip-v1.5-Install-Helper.exe /dump:out.bat` 取出来比对），
-用 `-signed.exe` 的好处是能用签名确认脚本没被人改过。
 
 ## 界面语言
 
@@ -80,9 +77,24 @@ gz、bz2、xz、zst、lzma、lz、lz4、z、cab、iso、deb、rpm、ar、a、lib
 图片（png/jpg/jpeg/gif/bmp/ico/tif/tiff/webp）等比缩放显示，二进制文件显示前 4 KB 的十六进制。
 非图片单文件超过 24 MB 不预览，免得卡；底部可以「用系统程序打开」。临时文件放在 `%TEMP%`，关窗即清。
 
-![文本预览](docs/preview-text.png)
+v1.6 起，点中列表里任一条目就先把它解出来、立刻交给微软引擎（`MpCmdRun.exe`）扫一遍，
+结果显示在底部：绿色「未发现威胁」、红色「发现威胁」、灰色「微软引擎不可用」（Defender 没开时就是灰的）。
+扫出威胁还点「用系统程序打开」，会连问两次，第二次也点「是」才真的启动外部程序，点「否」什么都不发生。
+
+窗口里的列表和正文不再用系统的列表框／编辑框，改成全部自绘、画进一张内存位图再整体贴上，
+所以打开窗口、切换条目、滚轮和拖动滚动条都没有擦背景那一下的闪烁。
+
+![预览与扫描结果](docs/preview-scan.png)
+
+图片条目按比例缩放，底部同样带扫描结论：
 
 ![图片预览](docs/preview-image.png)
+
+扫到威胁时的两道确认：
+
+![第一次确认](docs/threat-confirm-1.png)
+
+![第二次确认](docs/threat-confirm-2.png)
 
 **压缩包密码**
 

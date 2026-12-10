@@ -1,10 +1,11 @@
 ﻿; XiaoChen Zip 安装包脚本（Inno Setup 6）
 ; 编译：ISCC.exe "XiaoChen Zip 安装包.iss"
-; v1.4：安装界面可选 简体中文 / 繁體中文 / English / 日本語，
-;       所选语言会写进 HKCU\Software\XiaoChen Zip 的 Lang 和 settings.ini 的 general/lang
+; v1.5：安装界面可选 13 种语言（简体/繁體/英/日/韩/法/德/西/葡/俄/意/阿/土），
+;       所选语言会写进 HKCU\Software\XiaoChen Zip 的 Lang 和 settings.ini 的 general/lang，
+;       程序里还能在「设置」里切换全部 15 种界面语言（含越南语、印尼语）。
 
 #define AppName "XiaoChen Zip"
-#define AppVersion "1.4"
+#define AppVersion "1.5"
 #define AppPublisher "XiaoChen"
 #define AppExeName "XiaoChen Zip.exe"
 
@@ -14,7 +15,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
-VersionInfoVersion=1.4.0.0
+VersionInfoVersion=1.5.0.0
 VersionInfoDescription={#AppName} 安装程序
 VersionInfoProductName={#AppName}
 DefaultDirName={autopf}\{#AppName}
@@ -37,9 +38,18 @@ SetupLogging=yes
 
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
-Name: "chinesetrad"; MessagesFile: "compiler:Languages\ChineseTraditional.isl"
-Name: "english"; MessagesFile: "compiler:Default.isl"
-Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
+Name: "chinesetrad";       MessagesFile: "compiler:Languages\ChineseTraditional.isl"
+Name: "english";           MessagesFile: "compiler:Default.isl"
+Name: "japanese";          MessagesFile: "compiler:Languages\Japanese.isl"
+Name: "korean";            MessagesFile: "compiler:Languages\Korean.isl"
+Name: "french";            MessagesFile: "compiler:Languages\French.isl"
+Name: "german";            MessagesFile: "compiler:Languages\German.isl"
+Name: "spanish";           MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "portuguese";        MessagesFile: "compiler:Languages\Portuguese.isl"
+Name: "russian";           MessagesFile: "compiler:Languages\Russian.isl"
+Name: "italian";           MessagesFile: "compiler:Languages\Italian.isl"
+Name: "arabic";            MessagesFile: "compiler:Languages\Arabic.isl"
+Name: "turkish";           MessagesFile: "compiler:Languages\Turkish.isl"
 
 [CustomMessages]
 ; ---- 简体中文
@@ -66,6 +76,60 @@ japanese.DesktopIcon=デスクトップにショートカットを作成(&D)
 japanese.UserGuide=使い方
 japanese.Uninstall={#AppName} をアンインストール
 japanese.LaunchApp={#AppName} を今すぐ起動
+; ---- 한국어
+korean.TaskGroup=추가 작업:
+korean.DesktopIcon=바탕 화면 바로 가기 만들기(&D)
+korean.UserGuide=사용 설명서
+korean.Uninstall={#AppName} 제거
+korean.LaunchApp={#AppName} 지금 실행
+; ---- Français
+french.TaskGroup=Tâches supplémentaires :
+french.DesktopIcon=Créer un raccourci sur le Bureau
+french.UserGuide=Guide d'utilisation
+french.Uninstall=Désinstaller {#AppName}
+french.LaunchApp=Lancer {#AppName} maintenant
+; ---- Deutsch
+german.TaskGroup=Zusätzliche Aufgaben:
+german.DesktopIcon=Desktop-Verknüpfung erstellen(&D)
+german.UserGuide=Bedienungsanleitung
+german.Uninstall={#AppName} deinstallieren
+german.LaunchApp={#AppName} jetzt starten
+; ---- Español
+spanish.TaskGroup=Tareas adicionales:
+spanish.DesktopIcon=Crear un acceso directo en el escritorio
+spanish.UserGuide=Guía de uso
+spanish.Uninstall=Desinstalar {#AppName}
+spanish.LaunchApp=Iniciar {#AppName} ahora
+; ---- Português
+portuguese.TaskGroup=Tarefas adicionais:
+portuguese.DesktopIcon=Criar atalho na área de trabalho
+portuguese.UserGuide=Guia de uso
+portuguese.Uninstall=Desinstalar {#AppName}
+portuguese.LaunchApp=Iniciar {#AppName} agora
+; ---- Русский
+russian.TaskGroup=Дополнительные задачи:
+russian.DesktopIcon=Создать ярлык на рабочем столе(&D)
+russian.UserGuide=Руководство пользователя
+russian.Uninstall=Удалить {#AppName}
+russian.LaunchApp=Запустить {#AppName}
+; ---- Italiano
+italian.TaskGroup=Attività aggiuntive:
+italian.DesktopIcon=Crea un collegamento sul desktop
+italian.UserGuide=Guida all'uso
+italian.Uninstall=Disinstalla {#AppName}
+italian.LaunchApp=Avvia {#AppName} ora
+; ---- العربية
+arabic.TaskGroup=مهام إضافية:
+arabic.DesktopIcon=إنشاء اختصار على سطح المكتب
+arabic.UserGuide=دليل الاستخدام
+arabic.Uninstall=إزالة تثبيت {#AppName}
+arabic.LaunchApp=تشغيل {#AppName} الآن
+; ---- Türkçe
+turkish.TaskGroup=Ek görevler:
+turkish.DesktopIcon=Masaüstü kısayolu oluştur(&D)
+turkish.UserGuide=Kullanım kılavuzu
+turkish.Uninstall={#AppName} kaldır
+turkish.LaunchApp={#AppName} şimdi başlat
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:TaskGroup}"; Flags: unchecked
@@ -86,13 +150,33 @@ Root: HKCU; Subkey: "Software\XiaoChen Zip"; ValueType: string; ValueName: "Lang
 Root: HKCU; Subkey: "Software\XiaoChen Zip"; ValueType: string; ValueName: "Lang"; ValueData: "zhtw"; Flags: uninsdeletekey; Languages: chinesetrad
 Root: HKCU; Subkey: "Software\XiaoChen Zip"; ValueType: string; ValueName: "Lang"; ValueData: "en";   Flags: uninsdeletekey; Languages: english
 Root: HKCU; Subkey: "Software\XiaoChen Zip"; ValueType: string; ValueName: "Lang"; ValueData: "ja";   Flags: uninsdeletekey; Languages: japanese
+Root: HKCU; Subkey: "Software\XiaoChen Zip"; ValueType: string; ValueName: "Lang"; ValueData: "ko";   Flags: uninsdeletekey; Languages: korean
+Root: HKCU; Subkey: "Software\XiaoChen Zip"; ValueType: string; ValueName: "Lang"; ValueData: "fr";   Flags: uninsdeletekey; Languages: french
+Root: HKCU; Subkey: "Software\XiaoChen Zip"; ValueType: string; ValueName: "Lang"; ValueData: "de";   Flags: uninsdeletekey; Languages: german
+Root: HKCU; Subkey: "Software\XiaoChen Zip"; ValueType: string; ValueName: "Lang"; ValueData: "es";   Flags: uninsdeletekey; Languages: spanish
+Root: HKCU; Subkey: "Software\XiaoChen Zip"; ValueType: string; ValueName: "Lang"; ValueData: "pt";   Flags: uninsdeletekey; Languages: portuguese
+Root: HKCU; Subkey: "Software\XiaoChen Zip"; ValueType: string; ValueName: "Lang"; ValueData: "ru";   Flags: uninsdeletekey; Languages: russian
+Root: HKCU; Subkey: "Software\XiaoChen Zip"; ValueType: string; ValueName: "Lang"; ValueData: "it";   Flags: uninsdeletekey; Languages: italian
+Root: HKCU; Subkey: "Software\XiaoChen Zip"; ValueType: string; ValueName: "Lang"; ValueData: "ar";   Flags: uninsdeletekey; Languages: arabic
+Root: HKCU; Subkey: "Software\XiaoChen Zip"; ValueType: string; ValueName: "Lang"; ValueData: "tr";   Flags: uninsdeletekey; Languages: turkish
 
 [INI]
 ; 老用户机器上已经有 settings.ini，这里把语言键直接改掉，避免它盖过安装时选的语言
-Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "0"; Languages: chinesesimplified
-Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "1"; Languages: chinesetrad
-Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "2"; Languages: english
-Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "3"; Languages: japanese
+Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "0";  Languages: chinesesimplified
+Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "1";  Languages: chinesetrad
+Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "2";  Languages: english
+Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "3";  Languages: japanese
+Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "4";  Languages: korean
+Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "5";  Languages: french
+Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "6";  Languages: german
+Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "7";  Languages: spanish
+Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "8";  Languages: portuguese
+Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "9";  Languages: russian
+Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "10"; Languages: italian
+Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "11"; Languages: arabic
+Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "14"; Languages: turkish
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
+
+[End of file.]

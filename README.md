@@ -4,7 +4,8 @@
 
 面向日常办公场景做的（课件、试卷、作业打包），双击就开，拖进去就能压。
 
-v1.4 起支持四种界面语言：简体中文 / 繁體中文 / English / 日本語，安装时选，装完也能在设置里换。
+v1.5 加了四样东西：包内文件预览、右键「打开方式」的文件关联、用微软引擎扫毒、压缩包密码；
+可写格式扩到 10 种，能读 30 多种；界面语言扩到 15 种，安装界面可选 13 种。
 
 ![主界面](docs/main.png)
 
@@ -17,12 +18,12 @@ v1.4 起支持四种界面语言：简体中文 / 繁體中文 / English / 日�
 
 | 文件 | 说明 |
 | --- | --- |
-| `XiaoChen-Zip-v1.4-Setup-signed.exe` | 安装包，已签名 |
+| `XiaoChen-Zip-v1.5-Setup-signed.exe` | 安装包，已签名 |
 | `XiaoChen-Zip-standalone-signed.exe` | 免安装单文件版，已签名 |
-| `XiaoChen-Zip-v1.4-Setup.exe` | 安装包，未签名 |
+| `XiaoChen-Zip-v1.5-Setup.exe` | 安装包，未签名 |
 | `XiaoChen-Zip-standalone.exe` | 免安装单文件版，未签名 |
-| `XiaoChen-Zip-v1.4-Install-Helper-signed.exe` | 一键安装助手，已签名（自动找本地安装包，没有就从镜像下载再装） |
-| `XiaoChen-Zip-v1.4-Install-Helper.bat` | 安装助手的 bat 原文（bat 不能签名，见下） |
+| `XiaoChen-Zip-v1.5-Install-Helper.exe` | 一键安装助手，已签名（自动找本地安装包，没有就从镜像下载再装） |
+| `XiaoChen-Zip-v1.5-Install-Helper.bat` | 安装助手的 bat 原文（bat 不能签名，见下） |
 | `XiaoChen-Zip-UserGuide.txt` | 中文使用说明 |
 | `XiaoChen-Zip-CodeSigning.cer` | 签名用的自签证书（可选装进信任列表） |
 
@@ -30,42 +31,84 @@ v1.4 起支持四种界面语言：简体中文 / 繁體中文 / English / 日�
 
 安装助手是给「Release 网页打不开、只想双击就跑」的场景用的：`.bat` 是纯文本脚本，Windows 的代码签名只支持 exe/dll 这类程序文件，
 直接给 bat 签名会报 `0x80070032`，所以同一份脚本另做了一个把脚本原样嵌进去的小 exe 并签名，双击即可。
-两个文件里的脚本内容逐字节相同，用 `-signed.exe` 的好处是能用签名确认脚本没被人改过。
+两个文件里的脚本内容逐字节相同（可以用 `XiaoChen-Zip-v1.5-Install-Helper.exe /dump:out.bat` 取出来比对），
+用 `-signed.exe` 的好处是能用签名确认脚本没被人改过。
 
 ## 界面语言
 
-安装界面第一页可以选 简体中文 / 繁體中文 / English / 日本語，安装向导本身和装好后的程序都跟着这个选择走。
-装完想换：主窗口右上角「设置」→「语言」那一行点另一种，界面立刻切换，点「保存」下次打开还是它。
+安装界面第一页可以选 13 种：简体中文 / 繁體中文 / English / 日本語 / 한국어 / Français / Deutsch /
+Español / Português / Русский / Italiano / العربية / Türkçe，安装向导本身和装好后的程序都跟着这个选择走。
+
+装完想换：主窗口右上角「设置」→「语言」那一块 4×4 的按钮网格，一共 15 种（比安装程序多越南语、印尼语），
+点一下立刻切换，点「保存」下次打开还是它。
 
 语言选择存在两处，程序按「`settings.ini` → 注册表 `HKCU\Software\XiaoChen Zip` 的 `Lang` → 系统语言」的顺序取第一个有值的，
 所以旧版本升级上来、或者 ini 被删掉，都不会丢掉语言设置。
 
-![英文界面](docs/lang-en.png)
+![设置里的语言选择](docs/settings.png)
 
-![设置里的语言选择](docs/lang-settings.png)
-
-![日文界面](docs/lang-ja.png)
-
+![韩文界面](docs/lang-ko.png)
 
 ## 功能
 
-**压缩：7 种格式**
+**压缩：10 种格式**
 
 | 格式 | 扩展名 | 特点 |
 | --- | --- | --- |
 | ZIP | `.zip` | 通用格式，Windows / 手机 / 各类解压软件直接打开 |
 | 7Z | `.7z` | 压缩率最高，同内容体积最小 |
 | TAR | `.tar` | 只打包不压缩，Linux / macOS 通用 |
-| TAR.GZ | `.tar.gz` | Linux 上最常见，压缩率与速度均衡 |
-| TAR.BZ2 | `.tar.bz2` | 比 GZ 更小一点，压缩稍慢 |
-| TAR.XZ | `.tar.xz` | 体积最小，压缩最慢 |
-| TAR.ZST | `.tar.zst` | 又快又小，适合大文件 |
+| TAR.GZ | `.tar.gz` / `.tgz` | Linux 上最常见，压缩率与速度均衡 |
+| TAR.BZ2 | `.tar.bz2` / `.tbz2` | 比 GZ 更小一点，压缩稍慢 |
+| TAR.XZ | `.tar.xz` / `.txz` | 体积最小，压缩最慢 |
+| TAR.ZST | `.tar.zst` / `.tzst` | 又快又小，适合大文件 |
+| TAR.LZMA | `.tar.lzma` / `.tlzma` | lzma 压缩的 tar |
+| TAR.Z | `.tar.Z` / `.taz` | 老 Unix compress 格式 |
+| CPIO | `.cpio` | Unix 归档格式 |
 
 压缩强度分「存储 / 标准 / 最大」三档，ZIP、7Z、TAR 系全部支持。
 
 **解压与查看：自动识别格式**
 
-zip、7z、rar、tar、tar.gz、tar.bz2、tar.xz、tar.zst、tgz、tbz2、txz、tzst、gz、bz2、xz、zst、iso、cab，以及 **exe 自解压包**，都不用手动指格式。
+zip、7z、rar、tar、tar.gz、tar.bz2、tar.xz、tar.zst、tar.lzma、tar.Z、cpio、cpio.gz、cpio.bz2、
+gz、bz2、xz、zst、lzma、lz、lz4、z、cab、iso、deb、rpm、ar、a、lib、xar、lzh、lha、apk、jar、epub，
+以及 **exe 自解压包**，都不用手动指格式（按内容判断，不看扩展名）。
+
+**文件预览**
+
+点「文件预览」另开一个窗口：左边是包内条目列表，右边是内容 —— 文本直接显示文字，
+图片（png/jpg/jpeg/gif/bmp/ico/tif/tiff/webp）等比缩放显示，二进制文件显示前 4 KB 的十六进制。
+非图片单文件超过 24 MB 不预览，免得卡；底部可以「用系统程序打开」。临时文件放在 `%TEMP%`，关窗即清。
+
+![文本预览](docs/preview-text.png)
+
+![图片预览](docs/preview-image.png)
+
+**压缩包密码**
+
+设置里有一行「压缩密码」：留空就是不加密；填了就用 ZIP（AES-256）封装。
+
+为什么统一成 ZIP：7Z / TAR 这些容器本身没有加密能力，硬塞密码只能在外面套壳，兼容性差。
+ZIP 的 AES-256 是 WinZip 标准（AE-2），7-Zip、WinRAR、macOS 归档工具、Linux `bsdtar` 都能直接解开。
+所以选了别的格式又填了密码时，程序会把输出改成 `.zip` 并在日志里写明，不会偷偷换格式。
+
+密码只在本次使用，不写进设置文件。解压遇到加密包会弹密码框，回车确定、ESC 取消，密码错了可以重来。
+
+**病毒扫描（微软引擎）**
+
+点「病毒扫描」调用本机 Windows Defender 的 `MpCmdRun.exe`，不额外下载病毒库、不占体积。
+引擎是否可用先看服务状态：装了第三方杀软（火绒/卡巴/360 等）时 Defender 通常被系统停掉，
+程序会直说「本机 Windows Defender 没在运行，微软引擎调不动」，而不是假装扫完了。
+
+**文件关联（打开方式）**
+
+设置最下面的「文件关联」开关，把 30 多种压缩格式登记到当前用户的「打开方式」（只写 HKCU，不需要管理员）：
+
+- 右键压缩包 →「打开方式」→「用 XiaoChen Zip 打开」
+- 右键压缩包 →「解压到当前文件夹」（一键解压，静默执行）
+- 不会抢系统默认程序；要不要设成默认由你在系统里点
+
+命令行等价：`-assoc` / `-unassoc`。
 
 **修复：抢救损坏的压缩包**
 
@@ -78,31 +121,39 @@ zip、7z、rar、tar、tar.gz、tar.bz2、tar.xz、tar.zst、tgz、tbz2、txz、
 
 **设置**
 
-压缩强度、压缩包保存位置（同目录 / 指定目录）、完成后自动打开结果、默认压缩格式、界面语言。
-配置落在 `%APPDATA%\XiaoChen Zip\settings.ini`，不上传、不联网。
+压缩强度、压缩包保存位置（同目录 / 指定目录）、完成后自动打开结果、默认压缩格式、压缩密码、界面语言、文件关联。
+配置落在 `%APPDATA%\XiaoChen Zip\settings.ini`，不上传、不联网（密码不落盘）。
 
 **命令行**
 
 ```text
-XiaoChen Zip.exe  <文件或文件夹>              直接压缩（用上次选的格式）
+XiaoChen Zip.exe  <文件或文件夹> [输出包]     直接压缩
 XiaoChen Zip.exe  -f 7z <文件或文件夹>        指定格式压缩
 XiaoChen Zip.exe  -x  <压缩包> [目标目录]     解压
+XiaoChen Zip.exe  -p  <密码> -x <压缩包>      带密码解压
 XiaoChen Zip.exe  -l  <压缩包>                查看内容
 XiaoChen Zip.exe  -r  <压缩包>                修复损坏的压缩包
-XiaoChen Zip.exe  -h                          帮助
+XiaoChen Zip.exe  -s  <文件或文件夹>          用 Defender 扫描
+XiaoChen Zip.exe  -assoc | -unassoc           注册 / 取消文件关联
+XiaoChen Zip.exe  -q                          安静模式
 ```
 
-格式名：`zip` `7z` `tar` `tgz` `tbz2` `txz` `tzst`
+格式名：`zip` `7z` `tar` `tgz` `tbz2` `txz` `tzst` `tlzma` `taz` `cpio`
 
 ## 技术实现
 
 - **界面**：纯 Win32（`CreateWindowEx` + 自绘），GDI 圆角绘制，`Microsoft YaHei UI`，全部坐标按 DPI 缩放（`MulDiv(v, dpi, 96)`），深色标题栏走 `DwmSetWindowAttribute`
 - **压缩/解压底层**：调用 Windows 自带的 `bsdtar`（`C:\Windows\System32\tar.exe`，libarchive 3.8.9），进程隐藏启动、管道回读输出，不额外引第三方库
+- **加密 ZIP 写入**：自己实现的 WinZip AES（AE-2）—— 每文件随机 16 字节 salt，PBKDF2-HMAC-SHA1（1000 轮）派生 AES-256 key / HMAC key / 校验值；
+  主体用 **AES-256-CTR**（`BCrypt` 生成密钥流后异或，无填充），尾部附 10 字节 HMAC-SHA1 截断值。
+  踩过的坑：最初按 CBC + PKCS7 写，7-Zip 报 CRC Failed、bsdtar 报 "data larger than declared"，改成 CTR 无填充后双向通过
 - **文件名编码**：创建 ZIP 时加 `--options zip:hdrcharset=UTF-8`，中文名在 Windows / 手机 / 其他工具里都不乱码；读取 `tar.exe` 输出时先按 UTF-8 严格解析，失败再回退本地代码页（GBK）
 - **ZIP 目录解析**：自实现（EOCD 反向搜索 + 中央目录遍历），用于统计每项原始大小、压缩后大小和整体压缩率
+- **预览**：`tar -tf` 列表 + 单项 `tar -xf` 到 `%TEMP%`，图片走 GDI+ 等比缩放，文本按 BOM/UTF-8/本地代码页三级解码
+- **多语言**：不做资源文件或 DLL 拆分。简体中文原句当 key，查四列对照表（简 / 繁 / EN / JA）；
+  其余 11 种语言再走一张「英文原句 → 各语言」的扩展表，两级回落（本语言 → 英文 → 中文）。
+  带变量的句子走 `FmtS()` 逐个替换 `%s`，所以排版宽度不用重算。全部在本进程内切换，不重启窗口
 - **设置持久化**：`GetPrivateProfile*` / `WritePrivateProfileString*`
-- **多语言**：不做资源文件或 DLL 拆分，直接把简体中文原句当 key，查一张四列的对照表（简 / 繁 / EN / JA），查不到就回落到中文；
-  带变量的句子走 `FmtS()` 逐个替换 `%s`，所以排版宽度不用重算。约 140 条文案，全部在本进程内切换，不重启窗口
 
 ## 目录结构
 
@@ -110,7 +161,7 @@ XiaoChen Zip.exe  -h                          帮助
 XiaoChen Zip/
 ├─ XiaoChen Zip.slnx               # VS 2026 解决方案
 ├─ XiaoChen Zip/
-│  ├─ XiaoChen Zip.cpp             # 全部源码（约 2400 行）
+│  ├─ XiaoChen Zip.cpp             # 全部源码（约 4400 行）
 │  ├─ XiaoChen Zip.vcxproj
 │  ├─ XiaoChen Zip.rc              # 图标资源
 │  ├─ app.ico                      # 多尺寸图标
@@ -135,9 +186,12 @@ XiaoChen Zip/
 
 也可以直接用 Visual Studio 打开 `XiaoChen Zip.slnx`，选 Release / x64 生成。
 
+注意：`XiaoChen Zip.cpp` 必须保持 **UTF-8 带 BOM**，否则 MSVC 会按本地代码页读，中文字面量全成乱码。
+
 ## 打安装包
 
-需要 [Inno Setup 6](https://jrsoftware.org/isinfo.php)，并把 `ChineseSimplified.isl`、`ChineseTraditional.isl` 放进 Inno 的 `Languages` 目录（`Japanese.isl` 自带，英文用自带的 `Default.isl`）。
+需要 [Inno Setup 6](https://jrsoftware.org/isinfo.php)，并确认它的 `Languages` 目录里有
+`ChineseSimplified.isl`、`ChineseTraditional.isl`（日/韩/法/德/西/葡/俄/意/阿/土都是自带的，英文用 `Default.isl`）。
 
 ```powershell
 & "ISCC.exe" "安装包\XiaoChen Zip 安装包.iss"
@@ -147,7 +201,7 @@ XiaoChen Zip/
 
 ## 数字签名
 
-`Release` 里的安装包、单文件版都带 Authenticode 签名，签名者 `CN=XiaoChen Zip`，SHA256 + DigiCert 时间戳。
+`Release` 里的安装包、单文件版、安装助手都带 Authenticode 签名，签名者 `CN=XiaoChen Zip`，SHA256 + DigiCert 时间戳。
 
 这是**自签名证书**：签名本身可以验证文件没被改动，但 Windows 默认不信任自签根，所以属性里会写「无法验证发布者」。
 想在本机看到「已验证发布者 XiaoChen Zip」，把 `XiaoChen-Zip-CodeSigning.cer` 装进「受信任的根证书颁发机构」即可（只需一次）。
@@ -155,7 +209,7 @@ XiaoChen Zip/
 
 ## 兼容性
 
-Windows 10 1803 及以上（依赖系统自带的 `tar.exe`）。已测：Windows 11 专业版 + VS 2026 18.12.1。
+Windows 10 1803 及以上（依赖系统自带的 `tar.exe`）。已测：Windows 11 专业版 + VS 2026（MSBuild 18.12.3）。
 
 ## 说明
 

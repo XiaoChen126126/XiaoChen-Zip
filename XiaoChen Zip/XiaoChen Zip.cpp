@@ -25,6 +25,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <algorithm>
 #include <functional>
 #include <thread>
@@ -236,6 +237,28 @@ static const TrRow kTr[] =
     { L"读不了这个文件。", L"讀不了這個檔案。", L"Cannot read this file.", L"このファイルを読み取れません。" },
     { L"目录项，没有内容可以预览", L"目錄項，沒有內容可以預覽", L"Folder entry — nothing to preview", L"フォルダ項目のためプレビューできません" },
     { L"太大了，预览只显示前 24 MB", L"太大了，預覽只顯示前 24 MB", L"Too large — preview shows the first 24 MB only", L"大きすぎるため先頭 24 MB のみ表示" },
+
+    // ---- 压缩强度新档位、新增可写格式、自解压 exe
+    { L"快", L"快", L"Fast", L"高速" },
+    { L"7Z 的快速模式：用 deflate 压，速度约快 4 倍，体积略大", L"7Z 的快速模式：用 deflate 壓，速度約快 4 倍，體積略大", L"7Z fast mode: deflate — about 4x faster, slightly larger", L"7Z 高速モード：deflate で約 4 倍速く、サイズは少し大きい" },
+    { L"cpio 打包再 gzip 压缩，Bootloader 和嵌入式常用", L"cpio 打包再 gzip 壓縮，Bootloader 和嵌入式常用", L"cpio packaged then gzipped — common for bootloaders and embedded", L"cpio を gzip で固めた形式。組み込みでよく使われます" },
+    { L"Java 程序包：内层就是 ZIP，Java 环境可直接运行", L"Java 程式包：內層就是 ZIP，Java 環境可直接執行", L"Java package: a ZIP inside, runs directly in a Java environment", L"Java パッケージ。中身は ZIP で Java 環境から直接実行できます" },
+    { L"漫画电子书包：内层就是 ZIP，各类阅读器都认", L"漫畫電子書包：內層就是 ZIP，各類閱讀器都認", L"Comic book archive: a ZIP inside, most readers accept it", L"漫画アーカイブ。中身は ZIP で多くのビューアが対応" },
+    { L"光盘镜像：Windows 能直接双击挂载成一张光盘", L"光碟映像：Windows 能直接雙擊掛載成一張光碟", L"Disc image: Windows can mount it by double-clicking", L"ディスクイメージ。Windows でダブルクリックしてマウントできます" },
+    { L"macOS 的打包格式，带目录校验，跨平台可解", L"macOS 的打包格式，帶目錄校驗，跨平台可解", L"macOS package format with a table of contents — extractable anywhere", L"macOS のパッケージ形式。目次付きで他 OS でも展開可能" },
+    { L"网页存档格式，给爬虫和档案馆用，只打包不压缩", L"網頁存檔格式，給爬蟲和檔案館用，只打包不壓縮", L"Web archive format for crawlers and archives — stored, not compressed", L"ウェブアーカイブ形式。クローラー向けで無圧縮です" },
+    { L"自解压程序：生成一个双击就自己解压的 exe，带本软件的深色界面", L"自解壓程式：產生一個雙擊就自己解壓的 exe，帶本軟體的深色介面", L"Self-extracting EXE: double-click and it unpacks itself, in this app's dark UI", L"自己解凍 EXE。ダブルクリックで展開。このアプリのダーク UI 付き" },
+    { L"平均 %.1f MB/s", L"平均 %.1f MB/s", L"avg %.1f MB/s", L"平均 %.1f MB/s" },
+    { L"平均 %.0f KB/s", L"平均 %.0f KB/s", L"avg %.0f KB/s", L"平均 %.0f KB/s" },
+    { L"原始 %s  →  压缩后 %s    耗时 %s（%s）", L"原始 %s  →  壓縮後 %s    耗時 %s（%s）", L"%s → %s    took %s (%s)", L"%s → %s    所要 %s（%s）" },
+    { L"提示：这个格式自带压缩，不支持「存储」档，已按标准强度压缩", L"提示：這個格式自帶壓縮，不支援「存儲」檔，已按標準強度壓縮", L"Note: this format always compresses; \"Store\" is ignored and Standard is used", L"注：この形式は常に圧縮されます。「無圧縮」は使えず標準で圧縮しました" },
+    { L"正在生成自解压程序：%s", L"正在產生自解壓程式：%s", L"Building self-extracting EXE: %s", L"自己解凍 EXE を作成中：%s" },
+    { L"自解压程序已生成", L"自解壓程式已產生", L"Self-extracting EXE created", L"自己解凍 EXE を作成しました" },
+    { L"原始 %s  →  程序 %s    耗时 %s（%s）", L"原始 %s  →  程式 %s    耗時 %s（%s）", L"%s → EXE %s    took %s (%s)", L"%s → EXE %s    所要 %s（%s）" },
+    { L"双击这个 exe，它会自己解压到所在文件夹，并显示解压过程", L"雙擊這個 exe，它會自己解壓到所在資料夾，並顯示解壓過程", L"Double-click the EXE: it unpacks into its own folder and shows the progress", L"EXE をダブルクリックすると同じフォルダーに展開します" },
+    { L"提醒：追加数据后这个 exe 没有数字签名，Windows 可能提示「未知发布者」", L"提醒：附加資料後這個 exe 沒有數位簽章，Windows 可能提示「未知發行者」", L"Note: appended data clears the signature, so Windows may say \"Unknown publisher\"", L"注意：追記により署名は無効になります（「不明な発行元」と表示される場合があります）" },
+    { L"检测到自解压数据，目标目录：", L"偵測到自解壓資料，目標目錄：", L"Self-extracting data found. Target folder: ", L"自己解凍データを検出。展開先: " },
+    { L"这是自解压程序，正在解压到它的文件夹...", L"這是自解壓程式，正在解壓到它的資料夾...", L"Self-extracting EXE — unpacking into its own folder...", L"自己解凍 EXE です。同じフォルダーに展開中..." },
 
     // ---- 内部日志
     { L"[设置] 已保存到 %s（回读 level=%s）", L"[設定] 已儲存到 %s（回讀 level=%s）", L"[settings] saved to %s (read back level=%s)", L"[設定] %s に保存（level=%s を確認）" },
@@ -1107,7 +1130,7 @@ static size_t CountFiles(const ZipInfo& info)
 // 用户设置（保存在 %APPDATA%\XiaoChen Zip\settings.ini）
 struct AppSettings
 {
-    int     level = 1;          // 0 存储(不压缩)  1 标准  2 最大
+    int     level = 1;          // 0 存储(不压缩)  1 快  2 标准  3 最大
     int     outMode = 0;        // 0 与源文件放一起  1 统一放到指定目录
     wstring outDir;
     bool    openAfter = true;   // 完成后自动打开结果位置
@@ -1203,6 +1226,8 @@ static void LoadSettings()
     wstring file = SettingsFile();
     StripIniBom(file);
 
+    bool freshFile = !fs::exists(fs::path(file));
+
     g_cfg.level = (int)GetPrivateProfileIntW(L"general", L"level", 1, file.c_str());
     g_cfg.outMode = (int)GetPrivateProfileIntW(L"general", L"outMode", 0, file.c_str());
     g_cfg.openAfter = GetPrivateProfileIntW(L"general", L"openAfter", 1, file.c_str()) != 0;
@@ -1212,10 +1237,20 @@ static void LoadSettings()
     GetPrivateProfileStringW(L"general", L"outDir", L"", buf, MAX_PATH * 2, file.c_str());
     g_cfg.outDir = buf;
 
-    if (g_cfg.level < 0 || g_cfg.level > 2) g_cfg.level = 1;
+    // 老版本的 level 只有 0 存储 / 1 标准 / 2 最大；现在多了「快」，变成 0/1/2/3。
+    // 用 levelVer 区分，老配置自动换算成新档位，不然「标准」会变成「快」。
+    int levelVer = (int)GetPrivateProfileIntW(L"general", L"levelVer", 0, file.c_str());
+    if (!freshFile && levelVer < 1)
+    {
+        if (g_cfg.level <= 0) g_cfg.level = 0;        // 存储不变
+        else if (g_cfg.level == 1) g_cfg.level = 2;   // 标准
+        else g_cfg.level = 3;                          // 最大
+    }
+
+    if (g_cfg.level < 0 || g_cfg.level > 3) g_cfg.level = 1;
     if (g_cfg.outMode < 0 || g_cfg.outMode > 1) g_cfg.outMode = 0;
     if (g_cfg.outDir.empty()) g_cfg.outMode = 0;
-    if (g_cfg.format < 0 || g_cfg.format >= 10) g_cfg.format = 0;
+    if (g_cfg.format < 0 || g_cfg.format >= 18) g_cfg.format = 0;   // 与 kFmts 数量保持一致
 
     // 语言：先用 ini 里存的；没有就问安装程序留下的注册表；再没有就看系统语言
     g_cfg.lang = (int)GetPrivateProfileIntW(L"general", L"lang", -1, file.c_str());
@@ -1242,6 +1277,7 @@ static void SaveSettings()
     wstring file = SettingsFile();
 
     WritePrivateProfileStringW(L"general", L"level", std::to_wstring(g_cfg.level).c_str(), file.c_str());
+    WritePrivateProfileStringW(L"general", L"levelVer", L"1", file.c_str());
     WritePrivateProfileStringW(L"general", L"outMode", std::to_wstring(g_cfg.outMode).c_str(), file.c_str());
     WritePrivateProfileStringW(L"general", L"outDir", g_cfg.outDir.c_str(), file.c_str());
     WritePrivateProfileStringW(L"general", L"openAfter", g_cfg.openAfter ? L"1" : L"0", file.c_str());
@@ -1291,6 +1327,8 @@ struct FmtDef
     const wchar_t* note;    // 一句话说明（下拉菜单里显示）
 };
 
+// 注意：前 10 项的位置不能动 —— 用户设置文件里存的是下标，插在中间会让旧设置错位。
+// 新格式一律往后追加。
 static const FmtDef kFmts[] =
 {
     { L"ZIP",      L"zip",      L"通用格式：Windows、手机、各种解压软件都能直接打开" },
@@ -1303,51 +1341,125 @@ static const FmtDef kFmts[] =
     { L"TAR.LZMA", L"tar.lzma", L"老一点的 Linux 包常见，兼容性比 XZ 广" },
     { L"TAR.Z",    L"tar.Z",    L"Unix 老式 compress 压缩，很少见了但能压" },
     { L"CPIO",     L"cpio",     L"Linux 系统安装包（initramfs）常用格式" },
+
+    // ---- 以下为追加的可写格式
+    { L"7Z 快",    L"7z",       L"7Z 的快速模式：用 deflate 压，速度约快 4 倍，体积略大" },
+    { L"CPIO.GZ",  L"cpio.gz",  L"cpio 打包再 gzip 压缩，Bootloader 和嵌入式常用" },
+    { L"JAR",      L"jar",      L"Java 程序包：内层就是 ZIP，Java 环境可直接运行" },
+    { L"CBZ",      L"cbz",      L"漫画电子书包：内层就是 ZIP，各类阅读器都认" },
+    { L"ISO",      L"iso",      L"光盘镜像：Windows 能直接双击挂载成一张光盘" },
+    { L"XAR",      L"xar",      L"macOS 的打包格式，带目录校验，跨平台可解" },
+    { L"WARC",     L"warc",     L"网页存档格式，给爬虫和档案馆用，只打包不压缩" },
+    { L"EXE",      L"exe",      L"自解压程序：生成一个双击就自己解压的 exe，带本软件的深色界面" },
 };
 static const int kFmtCount = (int)(sizeof(kFmts) / sizeof(kFmts[0]));
+static const int kFmtSfx = 17;          // EXE 自解压的下标
 static wstring FmtNote(int i) { return Tr(kFmts[i].note); }
 
 static int ClampFmt(int i) { return (i < 0 || i >= kFmtCount) ? 0 : i; }
 static const FmtDef& CurFmt() { return kFmts[ClampFmt(g_cfg.format)]; }
 
+// 把耗时换算成「平均 xx MB/s」，太小的用 KB/s，避免显示成 0.0
+static void SpeedText(wchar_t* buf, size_t n, u64 original, double secs)
+{
+    if (secs < 0.01 || original == 0)
+    {
+        wcscpy_s(buf, n, L"—");
+        return;
+    }
+    double mbps = (double)original / 1048576.0 / secs;
+    if (mbps >= 0.1)
+        swprintf_s(buf, n, Tr(L"平均 %.1f MB/s"), mbps);
+    else
+        swprintf_s(buf, n, Tr(L"平均 %.0f KB/s"), (double)original / 1024.0 / secs);
+}
+
+// 这个格式是否自带压缩（选「存储」档没有意义，引擎仍会压缩）
+static bool FmtSelfCompressed(int i)
+{
+    switch (ClampFmt(i))
+    {
+    case 3: case 4: case 5: case 6: case 7: case 8:
+    case 10: case 11: case 15:
+        return true;
+    }
+    return false;
+}
+
+// gzip 的压缩级：快=1 / 标准=6 / 最大=9
+static wstring GzLevelArg(int level)
+{
+    return L" --options gzip:compression-level=" +
+           wstring(level <= 1 ? L"1" : (level >= 3 ? L"9" : L"6"));
+}
+
 // 生成 bsdtar 创建压缩包需要的格式/过滤器参数
+// level：0 存储（不压缩） 1 快 2 标准 3 最大
 static wstring FmtCreateArgs(int fmtIndex, int level, bool& storeHonoured)
 {
     storeHonoured = true;
     switch (ClampFmt(fmtIndex))
     {
-    case 0:
-        if (level == 0)
+    case 0:   // ZIP
+    case 12:  // JAR（内层就是 ZIP）
+    case 13:  // CBZ（内层就是 ZIP）
+    case 17:  // EXE 自解压：内层包固定用快档 ZIP
+    {
+        int lv = (fmtIndex == 17) ? 1 : level;
+        if (lv <= 0)
             return L"--format zip --options zip:hdrcharset=UTF-8,compression=store";
         return L"--format zip --options zip:hdrcharset=UTF-8,compression-level=" +
-               wstring(level == 2 ? L"9" : L"6");
-    case 1:
-        if (level == 0)
+               wstring(lv == 1 ? L"1" : (lv == 2 ? L"5" : L"9"));
+    }
+    case 1:   // 7Z
+        if (level <= 0)
             return L"--format 7zip --options 7zip:compression=copy";
+        if (level == 1)
+            return L"--format 7zip --options 7zip:compression=deflate";
         return L"--format 7zip --options 7zip:compression=lzma2";
     case 2:
         return L"--format pax";
-    case 3:
+    case 3:   // TAR.GZ
         storeHonoured = (level != 0);
-        return L"--format pax -z" + wstring(level == 2 ? L" --options gzip:compression-level=9" : L"");
-    case 4:
+        return L"--format pax -z" + GzLevelArg(level);
+    case 4:   // TAR.BZ2
         storeHonoured = (level != 0);
         return L"--format pax -j";
-    case 5:
+    case 5:   // TAR.XZ
         storeHonoured = (level != 0);
-        return L"--format pax -J" + wstring(level == 2 ? L" --options xz:compression-level=9" : L"");
-    case 6:
+        return L"--format pax -J" +
+               wstring(level <= 1 ? L" --options xz:compression-level=1"
+                                  : (level >= 3 ? L" --options xz:compression-level=9" : L""));
+    case 6:   // TAR.ZST
         storeHonoured = (level != 0);
-        return L"--format pax --zstd" + wstring(level == 2 ? L" --options zstd:compression-level=19" : L"");
-    case 7:
+        return L"--format pax --zstd" +
+               wstring(level <= 1 ? L" --options zstd:compression-level=1"
+                                  : (level >= 3 ? L" --options zstd:compression-level=19"
+                                                : L" --options zstd:compression-level=3"));
+    case 7:   // TAR.LZMA
         storeHonoured = (level != 0);
         return L"--format pax --lzma";
-    case 8:
+    case 8:   // TAR.Z
         storeHonoured = (level != 0);
         return L"--format pax -Z";
-    case 9:
+    case 9:   // CPIO
         storeHonoured = (level != 0);
         return L"--format cpio";
+    case 10:  // 7Z 快（deflate）
+        if (level <= 0)
+            return L"--format 7zip --options 7zip:compression=copy";
+        return L"--format 7zip --options 7zip:compression=deflate";
+    case 11:  // CPIO.GZ
+        storeHonoured = (level != 0);
+        return L"--format cpio -z" + GzLevelArg(level);
+    case 14:  // ISO 光盘镜像（不压缩）
+        storeHonoured = false;
+        return L"--format iso9660";
+    case 15:  // XAR
+        return L"--format xar";
+    case 16:  // WARC
+        storeHonoured = false;
+        return L"--format warc";
     }
     return L"--format zip --options zip:hdrcharset=UTF-8";
 }
@@ -1747,6 +1859,234 @@ static int WriteAesZip(const fs::path& src, const fs::path& out, const wstring& 
     return 0;
 }
 
+// ---------------------------------------------------------------- 自解压 exe（SFX）
+//
+// 做法：把本程序自己的 exe 复制一份，后面追加内层 zip，再写 32 字节尾标记。
+// 生成的 exe 双击运行时，先读自身末尾，发现是自解压包就自动解压到它所在目录。
+// 代价：追加数据后原来的数字签名失效（这是所有自解压工具的通病）。
+
+static wstring ExePath();   // 定义在后面，这里先声明（自解压要用自己的路径）
+
+static const char kSfxMagic[8] = { 'X', 'C', 'Z', 'S', 'F', 'X', '1', '0' };
+static const size_t kSfxFooter = 32;   // 8 魔数 + 8 偏移 + 8 长度 + 8 保留
+
+static bool AppendFileBytes(const fs::path& dst, const fs::path& src, u64& dstSize)
+{
+    std::ifstream in(src.wstring(), std::ios::binary);
+    if (!in) return false;
+    std::ofstream out(dst.wstring(), std::ios::binary | std::ios::app);
+    if (!out) return false;
+
+    std::vector<char> buf(1 << 20);
+    while (in)
+    {
+        in.read(buf.data(), (std::streamsize)buf.size());
+        std::streamsize n = in.gcount();
+        if (n > 0)
+        {
+            out.write(buf.data(), n);
+            dstSize += (u64)n;
+        }
+    }
+    out.flush();
+    return out.good();
+}
+
+static bool MakeSfxFrom(const fs::path& innerZip, const fs::path& outExe, wstring& err)
+{
+    wstring self = ExePath();
+    if (!CopyFileW(self.c_str(), outExe.wstring().c_str(), TRUE))
+    {
+        err = Tr(L"无法复制本程序自身，可能目标文件正被占用。");
+        return false;
+    }
+
+    u64 selfSize = 0;
+    {
+        std::error_code ec;
+        selfSize = (u64)fs::file_size(outExe, ec);
+        if (ec || selfSize == 0)
+        {
+            err = Tr(L"读取复制出来的程序失败。");
+            return false;
+        }
+    }
+
+    u64 innerSize = 0;
+    {
+        std::error_code ec;
+        innerSize = (u64)fs::file_size(innerZip, ec);
+        if (ec || innerSize == 0)
+        {
+            err = Tr(L"内层压缩包是空的。");
+            return false;
+        }
+    }
+
+    u64 written = 0;
+    if (!AppendFileBytes(outExe, innerZip, written) || written != innerSize)
+    {
+        err = Tr(L"把压缩数据追加到程序末尾时失败。");
+        return false;
+    }
+
+    std::ofstream out(outExe.wstring(), std::ios::binary | std::ios::app);
+    if (!out)
+    {
+        err = Tr(L"写自解压标记失败。");
+        return false;
+    }
+    u64 zOff = selfSize, zLen = innerSize, reserved = 0;
+    out.write(kSfxMagic, 8);
+    out.write(reinterpret_cast<const char*>(&zOff), 8);
+    out.write(reinterpret_cast<const char*>(&zLen), 8);
+    out.write(reinterpret_cast<const char*>(&reserved), 8);
+    out.flush();
+    if (!out.good())
+    {
+        err = Tr(L"写自解压标记失败。");
+        return false;
+    }
+    return true;
+}
+
+// 启动时检查自己是不是自解压包；是的话把内层 zip 落到临时目录
+static bool g_sfxRun = false;
+static wstring g_sfxInnerZip;
+static wstring g_sfxDest;      // 自解压时固定解到 exe 同名的文件夹
+
+static bool DetectSfx()
+{
+    wstring self = ExePath();
+    std::ifstream f(self, std::ios::binary);
+    if (!f) return false;
+
+    f.seekg(0, std::ios::end);
+    std::streamoff endPos = f.tellg();
+    if (endPos < (std::streamoff)(kSfxFooter + 1024)) return false;
+    u64 total = (u64)endPos;
+
+    f.seekg((std::streamoff)(total - kSfxFooter));
+    unsigned char tail[kSfxFooter] = {};
+    f.read(reinterpret_cast<char*>(tail), (std::streamsize)kSfxFooter);
+    if (f.gcount() != (std::streamsize)kSfxFooter) return false;
+    if (memcmp(tail, kSfxMagic, 8) != 0) return false;
+
+    u64 off = 0, len = 0;
+    memcpy(&off, tail + 8, 8);
+    memcpy(&len, tail + 16, 8);
+    if (off < 1024 || len == 0 || off + len > total - kSfxFooter) return false;
+
+    std::error_code ec;
+    fs::path tmpDir = fs::temp_directory_path(ec);
+    if (ec) tmpDir = L".";
+    wstring name = L"xcz_sfx_" + std::to_wstring(GetTickCount64()) + L".zip";
+    fs::path inner = tmpDir / name;
+
+    std::ifstream src(self, std::ios::binary);
+    std::ofstream dst(inner.wstring(), std::ios::binary);
+    if (!src || !dst) return false;
+    src.seekg((std::streamoff)off);
+    std::vector<char> buf(1 << 20);
+    u64 left = len;
+    while (left > 0)
+    {
+        std::streamsize want = (std::streamsize)(left < buf.size() ? left : buf.size());
+        src.read(buf.data(), want);
+        std::streamsize got = src.gcount();
+        if (got <= 0) break;
+        dst.write(buf.data(), got);
+        left -= (u64)got;
+    }
+    dst.flush();
+    if (left != 0)
+    {
+        std::error_code delEc;
+        fs::remove(inner, delEc);
+        return false;
+    }
+
+    g_sfxRun = true;
+    g_sfxInnerZip = inner.wstring();
+    return true;
+}
+
+static int CompressAsSfx(const fs::path& src, fs::path out, u64 original, u64 files,
+                         std::chrono::steady_clock::time_point begin)
+{
+    wstring tar = FindTar();
+    if (tar.empty())
+    {
+        Line(Tr(L"系统里找不到 tar.exe（Windows 10 1803 及以上才有），无法压缩。"));
+        return 2;
+    }
+
+    fs::path parent = src.parent_path();
+    if (parent.empty()) parent = fs::current_path();
+
+    Line(FmtS(Tr(L"正在生成自解压程序：%s"), { out.filename().wstring() }));
+    Line(FmtS(Tr(L"格式：%s    共 %s 个文件，%s"),
+              { wstring(CurFmt().label), std::to_wstring(files), SizeText(original) }));
+
+    std::error_code ec;
+    fs::path tmpZip = fs::temp_directory_path(ec) /
+                      (L"xcz_sfx_base_" + std::to_wstring(GetTickCount64()) + L".zip");
+
+    bool dummy = true;
+    wstring fmtArgs = FmtCreateArgs(0, 1, dummy);   // 内层用快档 ZIP，生成过程更快
+    wstring cmd = Quote(tar) + L" " + fmtArgs + L" -c -f " + Quote(tmpZip.wstring()) +
+                  L" -C " + Quote(parent.wstring()) + L" " + Quote(src.filename().wstring());
+
+    int code = -1;
+    wstring output;
+    if (!RunHidden(cmd, code, output) || code != 0)
+    {
+        std::error_code delEc;
+        fs::remove(tmpZip, delEc);
+        Line(FmtS(Tr(L"压缩失败，引擎返回码：%s"), { std::to_wstring(code) }));
+        if (!output.empty())
+        {
+            wstring tailMsg = output;
+            if (tailMsg.size() > 600) tailMsg = tailMsg.substr(tailMsg.size() - 600);
+            Line(tailMsg);
+        }
+        return 4;
+    }
+
+    wstring err;
+    if (!MakeSfxFrom(tmpZip, out, err))
+    {
+        std::error_code delEc;
+        fs::remove(tmpZip, delEc);
+        std::error_code rmEc;
+        fs::remove(out, rmEc);
+        Line(err);
+        return 5;
+    }
+    std::error_code delEc;
+    fs::remove(tmpZip, delEc);
+
+    std::error_code sizeEc;
+    u64 packed = (u64)fs::file_size(out, sizeEc);
+    double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+    wchar_t timeBuf[64];
+    swprintf_s(timeBuf, 64, Tr(L"%.2f 秒"), secs);
+    wchar_t speedBuf[80];
+    SpeedText(speedBuf, 80, original, secs);
+
+    Line(Tr(L"自解压程序已生成"));
+    Line(FmtS(Tr(L"输出：%s"), { out.wstring() }));
+    Line(FmtS(Tr(L"原始 %s  →  程序 %s    耗时 %s（%s）"),
+              { SizeText(original), SizeText(packed), wstring(timeBuf), wstring(speedBuf) }));
+    Line(Tr(L"双击这个 exe，它会自己解压到所在文件夹，并显示解压过程"));
+    Line(Tr(L"提醒：追加数据后这个 exe 没有数字签名，Windows 可能提示「未知发布者」"));
+
+    g_lastOutput = out.wstring();
+    if (g_guiMode && g_cfg.openAfter)
+        OpenResult(out.wstring());
+    return 0;
+}
+
 static int Compress(const fs::path& src, fs::path out, bool autoUnique)
 
 {
@@ -1825,8 +2165,8 @@ static int Compress(const fs::path& src, fs::path out, bool autoUnique)
     Line(FmtS(Tr(L"正在压缩：%s"), { src.filename().wstring() }));
     Line(FmtS(Tr(L"格式：%s    共 %s 个文件，%s"),
               { wstring(fmt.label), std::to_wstring(files), SizeText(original) }));
-    if (g_cfg.level == 0 && ClampFmt(g_cfg.format) >= 3)
-        Line(Tr(L"提示：TAR 系列格式自带压缩，不支持「存储」档，已按标准强度压缩"));
+    if (g_cfg.level == 0 && FmtSelfCompressed(g_cfg.format))
+        Line(Tr(L"提示：这个格式自带压缩，不支持「存储」档，已按标准强度压缩"));
 
     auto begin = std::chrono::steady_clock::now();
 
@@ -1856,6 +2196,9 @@ static int Compress(const fs::path& src, fs::path out, bool autoUnique)
             OpenResult(out.wstring());
         return 0;
     }
+
+    if (ClampFmt(g_cfg.format) == kFmtSfx)
+        return CompressAsSfx(src, out, original, files, begin);
 
     bool storeHonoured = true;
     wstring fmtArgs = FmtCreateArgs(g_cfg.format, g_cfg.level, storeHonoured);
@@ -1901,8 +2244,10 @@ static int Compress(const fs::path& src, fs::path out, bool autoUnique)
 
     Line(Tr(L"压缩完成"));
     Line(FmtS(Tr(L"输出：%s"), { out.wstring() }));
-    Line(FmtS(Tr(L"原始 %s  →  压缩后 %s    耗时 %s"),
-              { SizeText(original), SizeText(packed), wstring(timeBuf) }));
+    wchar_t speedBuf[80];
+    SpeedText(speedBuf, 80, original, seconds);
+    Line(FmtS(Tr(L"原始 %s  →  压缩后 %s    耗时 %s（%s）"),
+              { SizeText(original), SizeText(packed), wstring(timeBuf), wstring(speedBuf) }));
     if (ratio > 0.05)
     {
         swprintf_s(buf, 200, Tr(L"节省了 %.1f%% 的空间"), ratio);
@@ -2880,6 +3225,7 @@ static void StartWork(int mode)
     SetTimer(g_hwnd, 1, 30, nullptr);
 
     wstring path = g_path;
+    wstring sfxDest = g_sfxDest;
     gLog = [](const wstring& s) { LogToUi(s); };
 
     if (mode == 0) SetStatus(FmtS(Tr(L"正在压缩（%s）..."), { wstring(CurFmt().label) }));
@@ -2888,11 +3234,12 @@ static void StartWork(int mode)
     else if (mode == 4) SetStatus(Tr(L"正在用 Windows Defender 扫描..."));
     else SetStatus(Tr(L"正在读取压缩包..."));
 
-    std::thread([mode, path]()
+    std::thread([mode, path, sfxDest]()
     {
         int rc = 1;
         if (mode == 0) rc = Compress(fs::path(path), fs::path(), true);
-        else if (mode == 1) rc = Extract(fs::path(path), fs::path());
+        else if (mode == 1) rc = Extract(fs::path(path),
+                                         sfxDest.empty() ? fs::path() : fs::path(sfxDest));
         else if (mode == 3) rc = Repair(fs::path(path));
         else if (mode == 4) rc = ScanWithDefender(fs::path(path));
         else rc = ListContent(fs::path(path));
@@ -2906,7 +3253,7 @@ static RECT FmtPanelRect()
 {
     // 向上展开：按钮行上方，避免被下面的日志编辑框挡住
     int rows = (kFmtCount + 3) / 4;
-    int h = 20 + rows * 42 + (rows - 1) * 6;
+    int h = 20 + rows * 36 + (rows - 1) * 5;
     int bottom = 308;
     return RECT{ S(208), S(bottom - h), S(208) + S(376), S(bottom) };
 }
@@ -2914,7 +3261,7 @@ static RECT FmtPanelRect()
 static RECT FmtChipRect(int i)
 {
     int col = i % 4, row = i / 4;
-    int cw = S(85), ch = S(42), gap = S(6);
+    int cw = S(82), ch = S(36), gap = S(5);
     RECT panel = FmtPanelRect();
     int x = panel.left + S(10) + col * (cw + gap);
     int y = panel.top + S(10) + row * (ch + gap);
@@ -3139,7 +3486,7 @@ static void CreateFonts()
 
 enum
 {
-    SID_LEVEL0 = 201, SID_LEVEL1, SID_LEVEL2,
+    SID_LEVEL0 = 201, SID_LEVEL1, SID_LEVEL2, SID_LEVEL3,
     SID_OUT0, SID_OUT1, SID_CHANGE,
     SID_AUTOOPEN, SID_SAVE, SID_CANCEL, SID_RESET,
     SID_LANG0, SID_LANG1, SID_LANG2, SID_LANG3,
@@ -3200,9 +3547,10 @@ static void BuildSetZones()
         g_setHot.push_back(h);
     };
 
-    add(300, 126, 386, 158, SID_LEVEL0);
-    add(390, 126, 476, 158, SID_LEVEL1);
-    add(480, 126, 558, 158, SID_LEVEL2);
+    add(300, 126, 361, 158, SID_LEVEL0);
+    add(364, 126, 425, 158, SID_LEVEL1);
+    add(428, 126, 489, 158, SID_LEVEL2);
+    add(492, 126, 558, 158, SID_LEVEL3);
 
     add(300, 212, 426, 244, SID_OUT0);
     add(430, 212, 558, 244, SID_OUT1);
@@ -3255,9 +3603,10 @@ static void PaintSet(HWND hwnd)
 
     DrawTextIn(dc, Tr(L"压缩强度"), RECT{ S(36), S(126), S(292), S(158) }, g_fLabel, C_TEXT,
                DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-    DrawSeg(dc, RECT{ S(300), S(126), S(386), S(158) }, Tr(L"存储"), g_cfgEdit.level == 0);
-    DrawSeg(dc, RECT{ S(390), S(126), S(476), S(158) }, Tr(L"标准"), g_cfgEdit.level == 1);
-    DrawSeg(dc, RECT{ S(480), S(126), S(558), S(158) }, Tr(L"最大"), g_cfgEdit.level == 2);
+    DrawSeg(dc, RECT{ S(300), S(126), S(361), S(158) }, Tr(L"存储"), g_cfgEdit.level == 0);
+    DrawSeg(dc, RECT{ S(364), S(126), S(425), S(158) }, Tr(L"快"), g_cfgEdit.level == 1);
+    DrawSeg(dc, RECT{ S(428), S(126), S(489), S(158) }, Tr(L"标准"), g_cfgEdit.level == 2);
+    DrawSeg(dc, RECT{ S(492), S(126), S(558), S(158) }, Tr(L"最大"), g_cfgEdit.level == 3);
 
     DrawTextIn(dc, Tr(L"输出"), RECT{ S(36), S(174), rc.right - S(36), S(196) }, g_fLabel, C_SUB,
                DT_LEFT | DT_SINGLELINE | DT_VCENTER);
@@ -3413,6 +3762,7 @@ static LRESULT CALLBACK SetProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         case SID_LEVEL0: g_cfgEdit.level = 0; break;
         case SID_LEVEL1: g_cfgEdit.level = 1; break;
         case SID_LEVEL2: g_cfgEdit.level = 2; break;
+        case SID_LEVEL3: g_cfgEdit.level = 3; break;
         case SID_OUT0: g_cfgEdit.outMode = 0; break;
         case SID_OUT1:
             g_cfgEdit.outMode = 1;
@@ -3627,6 +3977,17 @@ static int RunGui(const wchar_t* initialPath)
 
     ShowWindow(g_hwnd, SW_SHOW);
     UpdateWindow(g_hwnd);
+
+    // 自己是自解压包：自动解到 exe 所在的同名文件夹，用户双击就能拿到文件
+    if (g_sfxRun)
+    {
+        fs::path selfPath(ExePath());
+        g_sfxDest = (selfPath.parent_path() / selfPath.stem()).wstring();
+        SetWindowTextW(g_hwnd, L"XiaoChen Zip · 自解压");
+        SetStatus(Tr(L"这是自解压程序，正在解压到它的文件夹..."));
+        AppendLog(Tr(L"检测到自解压数据，目标目录：") + g_sfxDest);
+        StartWork(1);
+    }
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0))
@@ -4774,6 +5135,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     LoadSettings();
+
+    // 双击自己生成的自解压 exe：直接进界面并自动解压，不走命令行解析
+    if (DetectSfx())
+        return RunGui(g_sfxInnerZip.c_str());
 
     int argc = 0;
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);

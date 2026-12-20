@@ -4316,6 +4316,12 @@ static void PaintSet(HWND hwnd)
     FillRound(dc, rSave, S(8), g_setHover == SID_SAVE ? C_ACCENT_HI : C_ACCENT);
     DrawTextIn(dc, Tr(L"保存"), rSave, g_fBtn, RGB(255, 255, 255), DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
+    // 整块贴回窗口，再收掉临时位图
+    BitBlt(pdc, 0, 0, bw, bh, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, obmp);
+    DeleteObject(bmp);
+    DeleteDC(dc);
+
     EndPaint(hwnd, &ps);
 }
 

@@ -96,6 +96,39 @@ static const TrRow kTr[] =
     { L"出错了，详情见下方日志", L"出錯了，詳情見下方日誌", L"Something went wrong — see the log below", L"エラーが発生しました。下のログを確認してください" },
     { L"就绪。拖入文件或文件夹，或用上面的按钮选择，然后点「压缩为 %s」。", L"就緒。拖入檔案或資料夾，或用上面的按鈕選擇，然後點「壓縮為 %s」。", L"Ready. Drop a file or folder, or use the buttons above, then press \"Compress to %s\".", L"準備完了。ファイルをドロップするか上のボタンで選び、「圧縮: %s」を押してください。" },
 
+    // ---- 添加到压缩包（多选 + 压缩设置）
+    { L"添加到压缩包", L"加入壓縮包", L"Add to archive", L"アーカイブに追加" },
+    { L"压缩格式", L"壓縮格式", L"Format", L"形式" },
+    { L"共 %s 种", L"共 %s 種", L"%s formats", L"全 %s 種類" },
+    { L"保存位置", L"儲存位置", L"Save to", L"保存先" },
+    { L"开始压缩", L"開始壓縮", L"Start", L"開始" },
+    { L"设置好了就点「开始压缩」", L"設定好就點「開始壓縮」", L"Choose the options, then press Start", L"設定したら「開始」を押してください" },
+    { L"把选中的 %s 个项目打进一个包", L"把選中的 %s 個項目打進一個包", L"Pack the %s selected items into one archive", L"選択した %s 個を 1 つのアーカイブにまとめます" },
+    { L"压缩包放到哪个文件夹", L"壓縮包放到哪個資料夾", L"Which folder for the archive?", L"アーカイブの保存先フォルダ" },
+    { L"＋ 添加文件", L"＋ 加入檔案", L"＋ Add files", L"＋ ファイルを追加" },
+    { L"＋ 添加文件夹", L"＋ 加入資料夾", L"＋ Add folder", L"＋ フォルダを追加" },
+    { L"已选择 %s 个项目", L"已選擇 %s 個項目", L"%s items selected", L"%s 個を選択中" },
+    { L"已选择 %s 个项目，点「压缩」一起打包", L"已選擇 %s 個項目，點「壓縮」一起打包", L"%s items selected — press Compress to pack them", L"%s 個を選択中。「圧縮」でまとめます" },
+    { L"会一起打进同一个压缩包，格式和密码在点「压缩」后选", L"會一起打進同一個壓縮包，格式和密碼在點「壓縮」後選", L"They will go into one archive — format and password are set after clicking Compress", L"1 つのアーカイブにまとめます。形式とパスワードは「圧縮」で設定します" },
+    { L"留空＝不加密；填了统一用 ZIP（AES-256）封装，解压时要输这个密码", L"留空＝不加密；填了統一用 ZIP（AES-256）封裝，解壓時要輸這個密碼", L"Empty = no encryption; a password forces ZIP with AES-256", L"空欄＝暗号化なし。入力すると ZIP（AES-256）で暗号化します" },
+    { L"有同名项目，包内已自动加序号区分（原文件不动）", L"有同名項目，包內已自動加序號區分（原檔案不動）", L"Duplicate names found — they were numbered inside the archive (original files untouched)", L"同名の項目はアーカイブ内で連番を付けました（元ファイルは変更しません）" },
+    { L"正在压缩 %s 个项目到一个包", L"正在壓縮 %s 個項目到一個包", L"Compressing %s items into one archive", L"%s 個を 1 つのアーカイブに圧縮中" },
+
+    // ---- 自解压小窗
+    { L"XiaoChen Zip 自解压", L"XiaoChen Zip 自解壓", L"XiaoChen Zip self-extract", L"XiaoChen Zip 自己解凍" },
+    { L"解压到：", L"解壓到：", L"Extract to: ", L"展開先: " },
+    { L"浏览…", L"瀏覽…", L"Browse…", L"参照…" },
+    { L"留空就解到它旁边的同名文件夹", L"留空就解到它旁邊的同名資料夾", L"Leave it empty to unpack next to the EXE", L"空欄なら EXE の隣の同名フォルダーに展開します" },
+    { L"留空＝解到旁边的同名文件夹", L"留空＝解到旁邊的同名資料夾", L"Empty = next to the EXE", L"空欄＝EXE の隣" },
+    { L"解压到哪个文件夹", L"解壓到哪個資料夾", L"Which folder to extract into?", L"展開先フォルダー" },
+    { L"开始解压", L"開始解壓", L"Extract", L"展開" },
+    { L"解压中...", L"解壓中...", L"Extracting...", L"展開中..." },
+    { L"正在解压，请稍等...", L"正在解壓，請稍等...", L"Extracting, please wait...", L"展開中です。しばらくお待ちください..." },
+    { L"解压完成，正在打开文件夹", L"解壓完成，正在開啟資料夾", L"Done — opening the folder", L"完了。フォルダーを開いています" },
+    { L"解压失败", L"解壓失敗", L"Extraction failed", L"展開に失敗しました" },
+    { L"这个文件夹建不出来，换一个吧。", L"這個資料夾建不出來，換一個吧。", L"Cannot create that folder — try another one.", L"そのフォルダーを作成できません。別の場所を選んでください。" },
+    { L"这个格式固定生成在源文件旁边，不用选位置", L"這個格式固定產生在來源檔案旁邊，不用選位置", L"This format is always saved next to the source file", L"この形式は元ファイルと同じ場所に保存されます" },
+
     // ---- 文件对话框
     { L"压缩包", L"壓縮包", L"Archives", L"アーカイブ" },
     { L"所有文件", L"所有檔案", L"All files", L"すべてのファイル" },
@@ -121,6 +154,24 @@ static const TrRow kTr[] =
     { L"恢复默认", L"恢復預設", L"Reset", L"初期化" },
     { L"取消", L"取消", L"Cancel", L"キャンセル" },
     { L"保存", L"儲存", L"Save", L"保存" },
+
+    // ---- 添加到压缩包（多选 + 压缩设置）
+    { L"添加到压缩包", L"加入壓縮包", L"Add to archive", L"アーカイブに追加" },
+    { L"压缩格式", L"壓縮格式", L"Format", L"形式" },
+    { L"共 %s 种", L"共 %s 種", L"%s formats", L"全 %s 種類" },
+    { L"保存位置", L"儲存位置", L"Save to", L"保存先" },
+    { L"开始压缩", L"開始壓縮", L"Start", L"開始" },
+    { L"设置好了就点「开始压缩」", L"設定好就點「開始壓縮」", L"Choose the options, then press Start", L"設定したら「開始」を押してください" },
+    { L"把选中的 %s 个项目打进一个包", L"把選中的 %s 個項目打進一個包", L"Pack the %s selected items into one archive", L"選択した %s 個を 1 つのアーカイブにまとめます" },
+    { L"压缩包放到哪个文件夹", L"壓縮包放到哪個資料夾", L"Which folder for the archive?", L"アーカイブの保存先フォルダ" },
+    { L"＋ 添加文件", L"＋ 加入檔案", L"＋ Add files", L"＋ ファイルを追加" },
+    { L"＋ 添加文件夹", L"＋ 加入資料夾", L"＋ Add folder", L"＋ フォルダを追加" },
+    { L"已选择 %s 个项目", L"已選擇 %s 個項目", L"%s items selected", L"%s 個を選択中" },
+    { L"已选择 %s 个项目，点「压缩」一起打包", L"已選擇 %s 個項目，點「壓縮」一起打包", L"%s items selected — press Compress to pack them", L"%s 個を選択中。「圧縮」でまとめます" },
+    { L"会一起打进同一个压缩包，格式和密码在点「压缩」后选", L"會一起打進同一個壓縮包，格式和密碼在點「壓縮」後選", L"They will go into one archive — format and password are set after clicking Compress", L"1 つのアーカイブにまとめます。形式とパスワードは「圧縮」で設定します" },
+    { L"留空＝不加密；填了统一用 ZIP（AES-256）封装，解压时要输这个密码", L"留空＝不加密；填了統一用 ZIP（AES-256）封裝，解壓時要輸這個密碼", L"Empty = no encryption; a password forces ZIP with AES-256", L"空欄＝暗号化なし。入力すると ZIP（AES-256）で暗号化します" },
+    { L"有同名项目，包内已自动加序号区分（原文件不动）", L"有同名項目，包內已自動加序號區分（原檔案不動）", L"Duplicate names found — numbered inside the archive (original files untouched)", L"同名の項目はアーカイブ内で連番を付けました（元ファイルは変更しません）" },
+    { L"正在压缩 %s 个项目到一个包", L"正在壓縮 %s 個項目到一個包", L"Compressing %s items into one archive", L"%s 個を 1 つのアーカイブに圧縮中" },
 
     // ---- zip 解析错误
     { L"打不开这个文件：%s", L"打不開這個檔案：%s", L"Cannot open this file: %s", L"このファイルを開けません: %s" },
@@ -247,7 +298,7 @@ static const TrRow kTr[] =
     { L"光盘镜像：Windows 能直接双击挂载成一张光盘", L"光碟映像：Windows 能直接雙擊掛載成一張光碟", L"Disc image: Windows can mount it by double-clicking", L"ディスクイメージ。Windows でダブルクリックしてマウントできます" },
     { L"macOS 的打包格式，带目录校验，跨平台可解", L"macOS 的打包格式，帶目錄校驗，跨平台可解", L"macOS package format with a table of contents — extractable anywhere", L"macOS のパッケージ形式。目次付きで他 OS でも展開可能" },
     { L"网页存档格式，给爬虫和档案馆用，只打包不压缩", L"網頁存檔格式，給爬蟲和檔案館用，只打包不壓縮", L"Web archive format for crawlers and archives — stored, not compressed", L"ウェブアーカイブ形式。クローラー向けで無圧縮です" },
-    { L"自解压程序：生成一个双击就自己解压的 exe，带本软件的深色界面", L"自解壓程式：產生一個雙擊就自己解壓的 exe，帶本軟體的深色介面", L"Self-extracting EXE: double-click and it unpacks itself, in this app's dark UI", L"自己解凍 EXE。ダブルクリックで展開。このアプリのダーク UI 付き" },
+    { L"自解压程序：双击就自己解到旁边的同名文件夹，像 7z 自解压那样", L"自解壓程式：雙擊就自己解到旁邊的同名資料夾，像 7z 自解壓那樣", L"Self-extracting EXE: double-click and it unpacks next to itself, like 7z SFX", L"自己解凍 EXE。ダブルクリックで隣の同名フォルダーに展開（7z SFX 風）" },
     { L"平均 %.1f MB/s", L"平均 %.1f MB/s", L"avg %.1f MB/s", L"平均 %.1f MB/s" },
     { L"平均 %.0f KB/s", L"平均 %.0f KB/s", L"avg %.0f KB/s", L"平均 %.0f KB/s" },
     { L"原始 %s  →  压缩后 %s    耗时 %s（%s）", L"原始 %s  →  壓縮後 %s    耗時 %s（%s）", L"%s → %s    took %s (%s)", L"%s → %s    所要 %s（%s）" },
@@ -255,7 +306,7 @@ static const TrRow kTr[] =
     { L"正在生成自解压程序：%s", L"正在產生自解壓程式：%s", L"Building self-extracting EXE: %s", L"自己解凍 EXE を作成中：%s" },
     { L"自解压程序已生成", L"自解壓程式已產生", L"Self-extracting EXE created", L"自己解凍 EXE を作成しました" },
     { L"原始 %s  →  程序 %s    耗时 %s（%s）", L"原始 %s  →  程式 %s    耗時 %s（%s）", L"%s → EXE %s    took %s (%s)", L"%s → EXE %s    所要 %s（%s）" },
-    { L"双击这个 exe，它会自己解压到所在文件夹，并显示解压过程", L"雙擊這個 exe，它會自己解壓到所在資料夾，並顯示解壓過程", L"Double-click the EXE: it unpacks into its own folder and shows the progress", L"EXE をダブルクリックすると同じフォルダーに展開します" },
+    { L"双击这个 exe 就会解到它旁边的同名文件夹，解完自动打开", L"雙擊這個 exe 就會解到它旁邊的同名資料夾，解完自動開啟", L"Double-click the EXE: it unpacks into a folder next to itself and opens it", L"EXE をダブルクリックすると隣の同名フォルダーに展開し、開きます" },
     { L"提醒：追加数据后这个 exe 没有数字签名，Windows 可能提示「未知发布者」", L"提醒：附加資料後這個 exe 沒有數位簽章，Windows 可能提示「未知發行者」", L"Note: appended data clears the signature, so Windows may say \"Unknown publisher\"", L"注意：追記により署名は無効になります（「不明な発行元」と表示される場合があります）" },
     { L"检测到自解压数据，目标目录：", L"偵測到自解壓資料，目標目錄：", L"Self-extracting data found. Target folder: ", L"自己解凍データを検出。展開先: " },
     { L"这是自解压程序，正在解压到它的文件夹...", L"這是自解壓程式，正在解壓到它的資料夾...", L"Self-extracting EXE — unpacking into its own folder...", L"自己解凍 EXE です。同じフォルダーに展開中..." },
@@ -1350,7 +1401,7 @@ static const FmtDef kFmts[] =
     { L"ISO",      L"iso",      L"光盘镜像：Windows 能直接双击挂载成一张光盘" },
     { L"XAR",      L"xar",      L"macOS 的打包格式，带目录校验，跨平台可解" },
     { L"WARC",     L"warc",     L"网页存档格式，给爬虫和档案馆用，只打包不压缩" },
-    { L"EXE",      L"exe",      L"自解压程序：生成一个双击就自己解压的 exe，带本软件的深色界面" },
+    { L"EXE",      L"exe",      L"自解压程序：双击就自己解到旁边的同名文件夹，像 7z 自解压那样" },
 };
 static const int kFmtCount = (int)(sizeof(kFmts) / sizeof(kFmts[0]));
 static const int kFmtSfx = 17;          // EXE 自解压的下标
@@ -1358,6 +1409,16 @@ static wstring FmtNote(int i) { return Tr(kFmts[i].note); }
 
 static int ClampFmt(int i) { return (i < 0 || i >= kFmtCount) ? 0 : i; }
 static const FmtDef& CurFmt() { return kFmts[ClampFmt(g_cfg.format)]; }
+
+// EXE 自解压 / ISO 这两种不给选保存位置：直接放源文件旁边，省得用户白选
+static bool FmtFixedOutDir(int fmt)
+{
+    int i = ClampFmt(fmt);
+    if (i == kFmtSfx) return true;
+    wstring ext = kFmts[i].ext;
+    for (auto& ch : ext) ch = towlower(ch);
+    return ext == L"iso";
+}
 
 // 把耗时换算成「平均 xx MB/s」，太小的用 KB/s，避免显示成 0.0
 static void SpeedText(wchar_t* buf, size_t n, u64 original, double secs)
@@ -1661,33 +1722,67 @@ static bool AesCtrFile(std::ofstream& f, const fs::path& file, u64 size,
     return ok;
 }
 
-static int WriteAesZip(const fs::path& src, const fs::path& out, const wstring& pass)
+static int WriteAesZip(const vector<fs::path>& items, const fs::path& out, const wstring& pass)
 {
     std::error_code ec;
 
     struct Ent { fs::path path; std::string name; bool dir; };
     vector<Ent> ents;
+    vector<wstring> used;      // 顶层名字，重名的加 _2、_3，免得在包里互相盖掉
 
-    if (fs::is_directory(src, ec))
+    auto claim = [&](const wstring& want) -> wstring
     {
-        wstring root = src.filename().wstring();
-        if (root.empty()) root = L"archive";
-        ents.push_back({ src, Utf8Of(root) + "/", true });
-        for (fs::recursive_directory_iterator it(src, ec), end; it != end; it.increment(ec))
+        wstring name = want;
+        int k = 1;
+        while (true)
         {
-            if (ec) break;
-            std::error_code de;
-            wstring rel = fs::relative(it->path(), src, de).generic_wstring();
-            if (rel.empty()) continue;
-            wstring full = root + L"/" + rel;
-            bool isDirEntry = it->is_directory(de);
-            if (isDirEntry) full += L"/";
-            ents.push_back({ it->path(), Utf8Of(full), isDirEntry });
+            bool dup = false;
+            for (const auto& u : used)
+                if (_wcsicmp(u.c_str(), name.c_str()) == 0) { dup = true; break; }
+            if (!dup) break;
+            ++k;
+            name = want + L"_" + std::to_wstring(k);
+        }
+        used.push_back(name);
+        return name;
+    };
+
+    for (const auto& src : items)
+    {
+        if (!fs::exists(src, ec))
+            continue;
+
+        if (fs::is_directory(src, ec))
+        {
+            wstring root = src.filename().wstring();
+            if (root.empty()) root = L"archive";
+            root = claim(root);
+            ents.push_back({ src, Utf8Of(root) + "/", true });
+            for (fs::recursive_directory_iterator it(src, ec), end; it != end; it.increment(ec))
+            {
+                if (ec) break;
+                std::error_code de;
+                wstring rel = fs::relative(it->path(), src, de).generic_wstring();
+                if (rel.empty()) continue;
+                wstring full = root + L"/" + rel;
+                bool isDirEntry = it->is_directory(de);
+                if (isDirEntry) full += L"/";
+                ents.push_back({ it->path(), Utf8Of(full), isDirEntry });
+            }
+        }
+        else
+        {
+            wstring base = src.filename().wstring();
+            if (base.empty()) base = L"file";
+            base = claim(base);
+            ents.push_back({ src, Utf8Of(base), false });
         }
     }
-    else
+
+    if (ents.empty())
     {
-        ents.push_back({ src, Utf8Of(src.filename().wstring()), false });
+        Line(Tr(L"没有可压缩的内容。"));
+        return 1;
     }
 
     std::sort(ents.begin(), ents.end(), [](const Ent& a, const Ent& b) { return a.name < b.name; });
@@ -2011,7 +2106,7 @@ static bool DetectSfx()
     return true;
 }
 
-static int CompressAsSfx(const fs::path& src, fs::path out, u64 original, u64 files,
+static int CompressAsSfx(const vector<fs::path>& items, fs::path out, u64 original, u64 files,
                          std::chrono::steady_clock::time_point begin)
 {
     wstring tar = FindTar();
@@ -2020,9 +2115,6 @@ static int CompressAsSfx(const fs::path& src, fs::path out, u64 original, u64 fi
         Line(Tr(L"系统里找不到 tar.exe（Windows 10 1803 及以上才有），无法压缩。"));
         return 2;
     }
-
-    fs::path parent = src.parent_path();
-    if (parent.empty()) parent = fs::current_path();
 
     Line(FmtS(Tr(L"正在生成自解压程序：%s"), { out.filename().wstring() }));
     Line(FmtS(Tr(L"格式：%s    共 %s 个文件，%s"),
@@ -2034,8 +2126,14 @@ static int CompressAsSfx(const fs::path& src, fs::path out, u64 original, u64 fi
 
     bool dummy = true;
     wstring fmtArgs = FmtCreateArgs(0, 1, dummy);   // 内层用快档 ZIP，生成过程更快
-    wstring cmd = Quote(tar) + L" " + fmtArgs + L" -c -f " + Quote(tmpZip.wstring()) +
-                  L" -C " + Quote(parent.wstring()) + L" " + Quote(src.filename().wstring());
+    wstring srcArgs;
+    for (const auto& it : items)
+    {
+        fs::path par = it.parent_path();
+        if (par.empty()) par = fs::current_path();
+        srcArgs += L" -C " + Quote(par.wstring()) + L" " + Quote(it.filename().wstring());
+    }
+    wstring cmd = Quote(tar) + L" " + fmtArgs + L" -c -f " + Quote(tmpZip.wstring()) + srcArgs;
 
     int code = -1;
     wstring output;
@@ -2078,7 +2176,7 @@ static int CompressAsSfx(const fs::path& src, fs::path out, u64 original, u64 fi
     Line(FmtS(Tr(L"输出：%s"), { out.wstring() }));
     Line(FmtS(Tr(L"原始 %s  →  程序 %s    耗时 %s（%s）"),
               { SizeText(original), SizeText(packed), wstring(timeBuf), wstring(speedBuf) }));
-    Line(Tr(L"双击这个 exe，它会自己解压到所在文件夹，并显示解压过程"));
+    Line(Tr(L"双击这个 exe 就会解到它旁边的同名文件夹，解完自动打开"));
     Line(Tr(L"提醒：追加数据后这个 exe 没有数字签名，Windows 可能提示「未知发布者」"));
 
     g_lastOutput = out.wstring();
@@ -2087,27 +2185,96 @@ static int CompressAsSfx(const fs::path& src, fs::path out, u64 original, u64 fi
     return 0;
 }
 
-static int Compress(const fs::path& src, fs::path out, bool autoUnique)
-
+// 把某个项目「不复制内容」地挂到临时目录里：文件用硬链接，文件夹用目录联接
+static bool MakeStageEntry(const fs::path& src, const fs::path& dst)
 {
     std::error_code ec;
-    if (!fs::exists(src, ec))
+    if (fs::is_directory(src, ec))
     {
-        Line(FmtS(Tr(L"找不到这个路径：%s"), { src.wstring() }));
+        wstring cmd = L"cmd.exe /c mklink /J " + Quote(dst.wstring()) + L" " + Quote(src.wstring());
+        int code = -1;
+        wstring out;
+        if (RunHidden(cmd, code, out) && code == 0)
+            return true;
+        ec.clear();
+        fs::copy(src, dst, fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
+        return !ec;
+    }
+    fs::create_hard_link(src, dst, ec);
+    if (!ec) return true;
+    ec.clear();
+    fs::copy_file(src, dst, fs::copy_options::overwrite_existing, ec);
+    return !ec;
+}
+
+struct TempDirGuard
+{
+    fs::path p;
+    ~TempDirGuard()
+    {
+        if (!p.empty())
+        {
+            std::error_code e;
+            fs::remove_all(p, e);
+        }
+    }
+};
+
+// 单个项目也走这里；多个项目会一起打进同一个包
+static int CompressMany(const vector<fs::path>& srcItems, fs::path out, bool autoUnique)
+{
+    std::error_code ec;
+    if (srcItems.empty())
+    {
+        Line(Tr(L"没有要压缩的项目。"));
         return 1;
+    }
+
+    vector<fs::path> items;
+    for (const auto& s : srcItems)
+    {
+        if (!fs::exists(s, ec))
+        {
+            Line(FmtS(Tr(L"找不到这个路径：%s"), { s.wstring() }));
+            return 1;
+        }
+        items.push_back(s);
     }
 
     const FmtDef& fmt = CurFmt();
     bool encrypting = !g_password.empty();
     wstring ext = encrypting ? wstring(L"zip") : wstring(fmt.ext);
+    bool many = items.size() > 1;
+    const fs::path& src = items.front();
 
     if (out.empty())
     {
         fs::path parent = src.parent_path();
         if (parent.empty()) parent = fs::current_path();
-        wstring base = fs::is_directory(src, ec) ? src.filename().wstring() : src.stem().wstring();
+        wstring base;
+        if (!many)
+        {
+            base = fs::is_directory(src, ec) ? src.filename().wstring() : src.stem().wstring();
+        }
+        else
+        {
+            // 多个项目：同一个文件夹里选的，就按文件夹名命名；否则给一个通用名
+            bool sameParent = true;
+            for (const auto& it : items)
+            {
+                fs::path p = it.parent_path();
+                if (p.empty()) p = fs::current_path();
+                if (_wcsicmp(p.wstring().c_str(), parent.wstring().c_str()) != 0)
+                {
+                    sameParent = false;
+                    break;
+                }
+            }
+            base = sameParent ? parent.filename().wstring() : wstring(L"XiaoChen压缩包");
+            if (base.empty()) base = L"XiaoChen压缩包";
+        }
 
-        if (g_cfg.outMode == 1 && !g_cfg.outDir.empty())
+        if (g_cfg.outMode == 1 && !g_cfg.outDir.empty() && !FmtFixedOutDir(g_cfg.format))
         {
             std::error_code cdEc;
             fs::create_directories(fs::path(g_cfg.outDir), cdEc);
@@ -2154,15 +2321,86 @@ static int Compress(const fs::path& src, fs::path out, bool autoUnique)
 
     u64 files = 0;
     u64 original = 0;
-    if (IsFolder(src))
-        original = FolderStats(src, files);
-    else
+    for (const auto& it : items)
     {
-        files = 1;
-        original = (u64)fs::file_size(src, ec);
+        if (IsFolder(it))
+            original += FolderStats(it, files);
+        else
+        {
+            ++files;
+            original += (u64)fs::file_size(it, ec);
+        }
     }
 
-    Line(FmtS(Tr(L"正在压缩：%s"), { src.filename().wstring() }));
+    // 同名项目在包里会互相盖掉：把重名的挪到临时目录里加序号（硬链接／目录联接，不复制内容）
+    TempDirGuard stageGuard;
+    vector<fs::path> work = items;
+    if (many)
+    {
+        bool dup = false;
+        for (size_t i = 0; i < items.size() && !dup; ++i)
+            for (size_t j = 0; j < i; ++j)
+                if (_wcsicmp(items[i].filename().wstring().c_str(),
+                             items[j].filename().wstring().c_str()) == 0)
+                {
+                    dup = true;
+                    break;
+                }
+
+        if (dup)
+        {
+            fs::path stage = fs::temp_directory_path(ec) / (L"xcz_many_" + std::to_wstring(GetTickCount64()));
+            fs::create_directories(stage, ec);
+            if (!ec)
+            {
+                vector<wstring> taken;
+                work.clear();
+                for (const auto& it : items)
+                {
+                    wstring n = it.filename().wstring();
+                    wstring cand = n;
+                    int k = 1;
+                    while (true)
+                    {
+                        bool clash = false;
+                        for (const auto& t : taken)
+                            if (_wcsicmp(t.c_str(), cand.c_str()) == 0) { clash = true; break; }
+                        if (!clash) break;
+                        ++k;
+                        fs::path pp(n);
+                        cand = pp.stem().wstring() + L"_" + std::to_wstring(k) + pp.extension().wstring();
+                    }
+                    taken.push_back(cand);
+                    fs::path dst = stage / cand;
+                    work.push_back(MakeStageEntry(it, dst) ? dst : it);
+                }
+                stageGuard.p = stage;
+                Line(Tr(L"有同名项目，包内已自动加序号区分（原文件不动）"));
+            }
+        }
+    }
+
+    // 每个项目都用「-C 上级目录 名字」加进去，多个项目就是多个 -C（bsdtar 支持这样连续指定）
+    wstring srcArgs;
+    for (const auto& it : work)
+    {
+        fs::path par = it.parent_path();
+        if (par.empty()) par = fs::current_path();
+        srcArgs += L" -C " + Quote(par.wstring()) + L" " + Quote(it.filename().wstring());
+    }
+
+    if (many)
+    {
+        Line(FmtS(Tr(L"正在压缩 %s 个项目到一个包"), { std::to_wstring(items.size()) }));
+        for (size_t i = 0; i < items.size() && i < 12; ++i)
+            Line(L"  · " + items[i].filename().wstring());
+        if (items.size() > 12)
+            Line(L"  · ... " + std::to_wstring(items.size() - 12) + Tr(L" 个没展开列"));
+    }
+    else
+    {
+        Line(FmtS(Tr(L"正在压缩：%s"), { items.front().filename().wstring() }));
+    }
     Line(FmtS(Tr(L"格式：%s    共 %s 个文件，%s"),
               { wstring(fmt.label), std::to_wstring(files), SizeText(original) }));
     if (g_cfg.level == 0 && FmtSelfCompressed(g_cfg.format))
@@ -2175,7 +2413,7 @@ static int Compress(const fs::path& src, fs::path out, bool autoUnique)
         if (ClampFmt(g_cfg.format) != 0)
             Line(Tr(L"那些格式本身没有加密能力，带密码时统一用 ZIP（AES-256）封装。"));
 
-        int rc = WriteAesZip(src, out, g_password);
+        int rc = WriteAesZip(items, out, g_password);
         if (rc != 0)
             return rc;
 
@@ -2198,13 +2436,12 @@ static int Compress(const fs::path& src, fs::path out, bool autoUnique)
     }
 
     if (ClampFmt(g_cfg.format) == kFmtSfx)
-        return CompressAsSfx(src, out, original, files, begin);
+        return CompressAsSfx(work, out, original, files, begin);
 
     bool storeHonoured = true;
     wstring fmtArgs = FmtCreateArgs(g_cfg.format, g_cfg.level, storeHonoured);
 
-    wstring cmd = Quote(tar) + L" " + fmtArgs + L" -c -f " + Quote(out.wstring()) +
-                  L" -C " + Quote(parent.wstring()) + L" " + Quote(src.filename().wstring());
+    wstring cmd = Quote(tar) + L" " + fmtArgs + L" -c -f " + Quote(out.wstring()) + srcArgs;
 
     int code = -1;
     wstring output;
@@ -2266,7 +2503,12 @@ static int Compress(const fs::path& src, fs::path out, bool autoUnique)
     return 0;
 }
 
-static int Extract(const fs::path& zip, fs::path dest)
+static int Compress(const fs::path& src, fs::path out, bool autoUnique)
+{
+    return CompressMany(vector<fs::path>{ src }, out, autoUnique);
+}
+
+static int Extract(const fs::path& zip, fs::path dest, bool uniqueDest = true)
 {
     std::error_code ec;
     if (!fs::exists(zip, ec))
@@ -2285,7 +2527,7 @@ static int Extract(const fs::path& zip, fs::path dest)
         if (parent.empty()) parent = fs::current_path();
         dest = parent / StripArchiveExt(zip.filename().wstring());
     }
-    dest = UniquePath(dest);
+    dest = uniqueDest ? UniquePath(dest) : dest;
     fs::create_directories(dest, ec);
 
     wstring tar = FindTar();
@@ -2320,20 +2562,30 @@ static int Extract(const fs::path& zip, fs::path dest)
         return 3;
     }
 
-    // 加密压缩包：让用户输一次密码再重试（ZIP 的 AES / 传统加密、7Z 加密都走这条）
-    if (code != 0 && g_password.empty() && g_guiMode && MentionsPassphrase(output))
+    // 加密压缩包：让用户输密码再重试（ZIP 的 AES / 传统加密、7Z 加密都走这条）
+    // 密码输错还能再输，最多三次；解压失败时也不把旧密码留着祸害下一个包
+    int tries = 0;
+    while (code != 0 && g_guiMode && tries < 3)
     {
-        if (SendMessageW(g_hwnd, WM_APP_ASKPASS, 0, 0) == 1)
+        bool hint = MentionsPassphrase(output);
+        if (!hint && g_password.empty()) break;   // 报错跟密码无关，别瞎问
+        if (!hint && tries > 0) break;            // 密码已经试过，是别的原因失败
+        ++tries;
+        g_password.clear();
+        if (SendMessageW(g_hwnd, WM_APP_ASKPASS, 0, 0) != 1)
         {
-            Line(FmtS(Tr(L"用密码重试：%s"), { g_password }));
-            code = runExtract(output);
+            Line(Tr(L"没有输入密码，这次解压先停下"));
+            break;
         }
+        Line(tries == 1 ? Tr(L"用输入的密码重试解压...") : Tr(L"密码可能不对，再试一次..."));
+        code = runExtract(output);
     }
 
     double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
 
     if (code != 0)
     {
+        g_password.clear();     // 别让错密码留到下一个包
         Line(FmtS(Tr(L"解压失败，引擎返回码：%s"), { std::to_wstring(code) }));
         if (!output.empty())
         {
@@ -2857,7 +3109,8 @@ enum
     HID_OPEN,
     HID_SETTINGS,
     HID_PREVIEW,
-    HID_SCAN
+    HID_SCAN,
+    HID_CLEAR
 };
 
 struct Hotzone
@@ -2872,7 +3125,7 @@ static HFONT  g_fCardSub = nullptr, g_fBtn = nullptr, g_fStatus = nullptr, g_fLo
 static HFONT  g_fSetTitle = nullptr, g_fLabel = nullptr;
 static HBRUSH g_brBg = nullptr, g_brPanel = nullptr, g_brPanel2 = nullptr;
 static vector<Hotzone> g_hot;
-static wstring g_path;
+static vector<wstring> g_items;   // 待处理的项目（多选：可以同时放文件和文件夹）
 static bool    g_busy = false;
 static int     g_hover = HID_NONE;
 static int     g_progress = 0;
@@ -2884,9 +3137,11 @@ static const int CLIENT_H = 645;
 
 static int S(int v) { return MulDiv(v, g_dpi, 96); }
 
+static void PvInvalidateBody();
 static void ShowSettings();
 static void OpenPreview();
 static bool AskPasswordDialog();
+static bool ShowAddDialog();
 
 static bool g_fmtOpen = false;   // 格式选择浮层是否展开
 static int  g_fmtChip = -1;      // 浮层里悬停的格子
@@ -2965,6 +3220,7 @@ static void LayoutZones()
     Hotzone r{ { S(710), y1, S(810), y2 }, HID_REPAIR };
     Hotzone f{ { S(CLIENT_W - 140), y1, S(CLIENT_W - 44), y2 }, HID_OPEN };
     Hotzone g{ { S(CLIENT_W - 144), S(24), S(CLIENT_W - 44), S(62) }, HID_SETTINGS };
+    Hotzone cl{ { S(CLIENT_W - 44 - 92), S(122), S(CLIENT_W - 44 - 16), S(150) }, HID_CLEAR };
 
     g_hot.push_back(a);
     g_hot.push_back(b);
@@ -2977,6 +3233,7 @@ static void LayoutZones()
     g_hot.push_back(r);
     g_hot.push_back(f);
     g_hot.push_back(g);
+    g_hot.push_back(cl);
 }
 
 static void PaintUi(HWND hwnd)
@@ -3004,7 +3261,7 @@ static void PaintUi(HWND hwnd)
     FillRound(dc, card, S(16), C_PANEL);
     StrokeRound(dc, card, S(16), C_BORDER, 1);
 
-    if (g_path.empty())
+    if (g_items.empty())
     {
         RECT r1{ card.left, S(162), card.right, S(192) };
         DrawTextIn(dc, Tr(L"把文件或文件夹拖到这里"), r1, g_fCard, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
@@ -3012,22 +3269,50 @@ static void PaintUi(HWND hwnd)
         DrawTextIn(dc, Tr(L"zip / 7z / rar / tar / gz / xz / exe 自解压包都能拖进来"), r2, g_fCardSub, C_SUB,
                    DT_CENTER | DT_SINGLELINE | DT_VCENTER);
     }
-    else
+    else if (g_items.size() == 1)
     {
-        fs::path p(g_path);
+        fs::path p(g_items[0]);
         std::error_code ec;
         bool folder = fs::is_directory(p, ec);
         RECT r1{ card.left + S(20), S(156), card.right - S(20), S(188) };
         DrawTextIn(dc, (folder ? Tr(L"已选择文件夹：") : Tr(L"已选择文件：")) + p.filename().wstring(),
                    r1, g_fCard, C_ACCENT_HI, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
         RECT r2{ card.left + S(20), S(194), card.right - S(20), S(218) };
-        DrawTextIn(dc, ShortName(g_path, 74), r2, g_fCardSub, C_SUB, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+        DrawTextIn(dc, ShortName(g_items[0], 74), r2, g_fCardSub, C_SUB, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        RECT rc1{ card.right - S(92), S(124), card.right - S(16), S(150) };
+        DrawTextIn(dc, Tr(L"清空"), rc1, g_fCardSub, g_hover == HID_CLEAR ? C_ACCENT_HI : C_SUB,
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    }
+    else
+    {
+        RECT r1{ card.left + S(20), S(150), card.right - S(20), S(182) };
+        DrawTextIn(dc, FmtS(Tr(L"已选择 %s 个项目"), { std::to_wstring(g_items.size()) }),
+                   r1, g_fCard, C_ACCENT_HI, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        wstring names;
+        for (size_t i = 0; i < g_items.size() && i < 6; ++i)
+        {
+            if (i) names += L"、";
+            names += fs::path(g_items[i]).filename().wstring();
+        }
+        if (g_items.size() > 6) names += L" …";
+        RECT r2{ card.left + S(20), S(188), card.right - S(20), S(214) };
+        DrawTextIn(dc, ShortName(names, 62), r2, g_fCardSub, C_SUB, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        RECT r3{ card.left + S(20), S(216), card.right - S(20), S(240) };
+        DrawTextIn(dc, Tr(L"会一起打进同一个压缩包，格式和密码在点「压缩」后选"),
+                   r3, g_fCardSub, C_SUB, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        RECT rc1{ card.right - S(92), S(122), card.right - S(16), S(148) };
+        DrawTextIn(dc, Tr(L"清空"), rc1, g_fCardSub, g_hover == HID_CLEAR ? C_ACCENT_HI : C_SUB,
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
     }
 
     RECT rf{ S(250), S(248), S(380), S(288) };
-    DrawTextIn(dc, Tr(L"＋ 选择文件"), rf, g_fCardSub, C_ACCENT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, Tr(L"＋ 添加文件"), rf, g_fCardSub, C_ACCENT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
     RECT rd{ S(395), S(248), S(545), S(288) };
-    DrawTextIn(dc, Tr(L"＋ 选择文件夹"), rd, g_fCardSub, C_ACCENT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, Tr(L"＋ 添加文件夹"), rd, g_fCardSub, C_ACCENT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
     // 压缩按钮：左边是动作，右边那一段是格式下拉
     RECT rComp{ S(44), S(318), S(250), S(364) };
@@ -3168,32 +3453,89 @@ static wstring BuildFilter()
     return f;
 }
 
+// ---------------------------------------------------------------- 选择列表（多选）
+
+static bool ItemExists(const wstring& p)
+{
+    for (const auto& s : g_items)
+        if (_wcsicmp(s.c_str(), p.c_str()) == 0)
+            return true;
+    return false;
+}
+
+static void AddItemPath(const wstring& p)
+{
+    if (p.empty() || g_items.size() >= 300 || ItemExists(p))
+        return;
+    g_items.push_back(p);
+}
+
+static void SyncItemsStatus()
+{
+    if (g_items.empty())
+    {
+        SetStatus(Tr(L"把文件或文件夹拖到窗口里，或点下面的按钮开始"));
+        return;
+    }
+    if (g_items.size() == 1)
+    {
+        std::error_code ec;
+        bool folder = fs::is_directory(fs::path(g_items[0]), ec);
+        SetStatus((folder ? Tr(L"已选择文件夹：") : Tr(L"已选择文件：")) +
+                  fs::path(g_items[0]).filename().wstring());
+        return;
+    }
+    SetStatus(FmtS(Tr(L"已选择 %s 个项目，点「压缩」一起打包"), { std::to_wstring(g_items.size()) }));
+}
+
 static void PickFile()
 {
-    static wchar_t buf[MAX_PATH * 4];
+    // 多选：返回的字符串是「目录 \0 文件1 \0 文件2 \0 \0」，只选一个时就是完整路径
+    const DWORD kCap = 64 * 1024;
+    static vector<wchar_t> buf(kCap, 0);
     static wstring filter = BuildFilter();
-    ZeroMemory(buf, sizeof(buf));
+    ZeroMemory(buf.data(), kCap * sizeof(wchar_t));
 
     OPENFILENAMEW ofn{};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = g_hwnd;
     ofn.lpstrFilter = filter.c_str();
-    ofn.lpstrFile = buf;
-    ofn.nMaxFile = MAX_PATH * 4;
-    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
-    ofn.lpstrTitle = Tr(L"选择要处理的文件");
-    if (GetOpenFileNameW(&ofn))
+    ofn.lpstrFile = buf.data();
+    ofn.nMaxFile = kCap;
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
+    ofn.lpstrTitle = Tr(L"选择要处理的文件（按住 Ctrl 或 Shift 可以多选）");
+    if (!GetOpenFileNameW(&ofn))
+        return;
+
+    const wchar_t* p = buf.data();
+    wstring dir = p;
+    p += dir.size() + 1;
+    if (*p == 0)
     {
-        g_path = buf;
-        SetStatus(Tr(L"已选择：") + fs::path(g_path).filename().wstring());
+        AddItemPath(dir);          // 单个文件
     }
+    else
+    {
+        while (*p)
+        {
+            wstring name = p;
+            p += name.size() + 1;
+            wstring full = dir;
+            if (!full.empty() && full.back() != L'\\' && full.back() != L'/')
+                full += L'\\';
+            full += name;
+            AddItemPath(full);
+        }
+    }
+    SyncItemsStatus();
+    InvalidateRect(g_hwnd, nullptr, FALSE);
 }
 
 static void PickFolder()
 {
     BROWSEINFOW bi{};
     bi.hwndOwner = g_hwnd;
-    bi.lpszTitle = Tr(L"选择要压缩的文件夹");
+    bi.lpszTitle = Tr(L"选择要压缩的文件夹（可以再点一次继续添加）");
     bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
     LPITEMIDLIST idl = SHBrowseForFolderW(&bi);
     if (idl)
@@ -3201,8 +3543,9 @@ static void PickFolder()
         wchar_t buf[MAX_PATH] = {};
         if (SHGetPathFromIDListW(idl, buf))
         {
-            g_path = buf;
-            SetStatus(Tr(L"已选择文件夹：") + fs::path(g_path).filename().wstring());
+            AddItemPath(buf);
+            SyncItemsStatus();
+            InvalidateRect(g_hwnd, nullptr, FALSE);
         }
         CoTaskMemFree(idl);
     }
@@ -3213,7 +3556,7 @@ static void StartWork(int mode)
     if (g_busy) return;
     g_fmtOpen = false;
     g_fmtChip = -1;
-    if (g_path.empty())
+    if (g_items.empty())
     {
         SetStatus(Tr(L"请先选择或拖入一个文件／文件夹"));
         return;
@@ -3224,25 +3567,41 @@ static void StartWork(int mode)
     g_progress = 0;
     SetTimer(g_hwnd, 1, 30, nullptr);
 
-    wstring path = g_path;
+    vector<wstring> items = g_items;
+    wstring first = items.front();
     wstring sfxDest = g_sfxDest;
     gLog = [](const wstring& s) { LogToUi(s); };
 
-    if (mode == 0) SetStatus(FmtS(Tr(L"正在压缩（%s）..."), { wstring(CurFmt().label) }));
-    else if (mode == 1) SetStatus(Tr(L"正在解压..."));
-    else if (mode == 3) SetStatus(Tr(L"正在修复..."));
-    else if (mode == 4) SetStatus(Tr(L"正在用 Windows Defender 扫描..."));
-    else SetStatus(Tr(L"正在读取压缩包..."));
-
-    std::thread([mode, path, sfxDest]()
+    if (mode == 0)
     {
+        if (items.size() > 1)
+            SetStatus(FmtS(Tr(L"正在压缩 %s 个项目（%s）..."),
+                           { std::to_wstring(items.size()), wstring(CurFmt().label) }));
+        else
+            SetStatus(FmtS(Tr(L"正在压缩（%s）..."), { wstring(CurFmt().label) }));
+    }
+    else
+    {
+        if (items.size() > 1)
+            SetStatus(Tr(L"这个操作只处理第一个项目"));
+        if (mode == 1) SetStatus(Tr(L"正在解压..."));
+        else if (mode == 3) SetStatus(Tr(L"正在修复..."));
+        else if (mode == 4) SetStatus(Tr(L"正在用 Windows Defender 扫描..."));
+        else SetStatus(Tr(L"正在读取压缩包..."));
+    }
+
+    std::thread([mode, items, first, sfxDest]()
+    {
+        vector<fs::path> paths;
+        for (const auto& s : items) paths.push_back(fs::path(s));
+
         int rc = 1;
-        if (mode == 0) rc = Compress(fs::path(path), fs::path(), true);
-        else if (mode == 1) rc = Extract(fs::path(path),
+        if (mode == 0) rc = CompressMany(paths, fs::path(), true);
+        else if (mode == 1) rc = Extract(fs::path(first),
                                          sfxDest.empty() ? fs::path() : fs::path(sfxDest));
-        else if (mode == 3) rc = Repair(fs::path(path));
-        else if (mode == 4) rc = ScanWithDefender(fs::path(path));
-        else rc = ListContent(fs::path(path));
+        else if (mode == 3) rc = Repair(fs::path(first));
+        else if (mode == 4) rc = ScanWithDefender(fs::path(first));
+        else rc = ListContent(fs::path(first));
         PostMessageW(g_hwnd, WM_APP_DONE, rc == 0 ? 1 : 0, 0);
     }).detach();
 }
@@ -3377,7 +3736,18 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         int hit = HitTest(pt);
         if (hit == HID_FILE) PickFile();
         else if (hit == HID_FOLDER) PickFolder();
-        else if (hit == HID_COMPRESS) StartWork(0);
+        else if (hit == HID_CLEAR)
+        {
+            g_items.clear();
+            SyncItemsStatus();
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        else if (hit == HID_COMPRESS)
+        {
+            // 点「压缩」先弹「添加到压缩包」：格式、强度、位置、密码都在那里定
+            if (ShowAddDialog())
+                StartWork(0);
+        }
         else if (hit == HID_FORMAT)
         {
             g_fmtOpen = true;
@@ -3413,16 +3783,16 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_DROPFILES:
     {
         HDROP drop = (HDROP)wp;
-        wchar_t buf[1024] = {};
-        if (DragQueryFileW(drop, 0, buf, 1024) > 0)
+        UINT n = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+        for (UINT i = 0; i < n; ++i)
         {
-            g_path = buf;
-            std::error_code ec;
-            bool folder = fs::is_directory(fs::path(g_path), ec);
-            SetStatus((folder ? Tr(L"已选择文件夹：") : Tr(L"已选择文件：")) +
-                      fs::path(g_path).filename().wstring() + Tr(L"，点上面的按钮开始"));
+            wchar_t buf[1024] = {};
+            if (DragQueryFileW(drop, i, buf, 1024) > 0)
+                AddItemPath(buf);
         }
         DragFinish(drop);
+        SyncItemsStatus();
+        InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     }
 
@@ -3584,9 +3954,16 @@ static int SetHitTest(POINT pt)
 static void PaintSet(HWND hwnd)
 {
     PAINTSTRUCT ps;
-    HDC dc = BeginPaint(hwnd, &ps);
+    HDC pdc = BeginPaint(hwnd, &ps);
     RECT rc;
     GetClientRect(hwnd, &rc);
+
+    // 画到内存位图，最后一次性贴到窗口：打开、滚动、鼠标滑过都不再闪
+    int bw = rc.right > 0 ? rc.right : 1;
+    int bh = rc.bottom > 0 ? rc.bottom : 1;
+    HDC dc = CreateCompatibleDC(pdc);
+    HBITMAP bmp = CreateCompatibleBitmap(pdc, bw, bh);
+    HBITMAP obmp = (HBITMAP)SelectObject(dc, bmp);
 
     HBRUSH bg = CreateSolidBrush(C_BG);
     FillRect(dc, &rc, bg);
@@ -3912,6 +4289,387 @@ static void ShowSettings()
     SetForegroundWindow(g_hwnd);
 }
 
+// ---------------------------------------------------------------- 自解压包的自解压过程
+// 双击自解压 exe 只开一个小窗：想放哪儿自己选，留空就解到 exe 旁边的同名文件夹
+
+static HWND    g_sfxWnd = nullptr;
+static HWND    g_sfxEdit = nullptr;
+static WNDPROC g_sfxEditOld = nullptr;
+static bool    g_sfxClassReady = false;
+static int     g_sfxState = 0;      // 0 准备 / 1 解压中 / 2 完成 / 3 失败
+static int     g_sfxPhase = 0;
+static int     g_sfxHover = 0;      // 1 浏览 / 2 开始 / 3 取消
+static wstring g_sfxMsg;            // 窗里显示的 exe 文件名
+static wstring g_sfxLog;            // 引擎最后说的一句话，出错时显示
+static wstring g_sfxTarget;         // 这次解到哪儿
+static const int SFX_W = 460;
+static const int SFX_H = 214;
+
+static RECT SfxEditRect()   { return RECT{ S(96), S(86), S(348), S(114) }; }
+static RECT SfxBrowseRect() { return RECT{ S(354), S(86), S(432), S(114) }; }
+static RECT SfxBarRect()    { return RECT{ S(28), S(146), S(432), S(166) }; }
+static RECT SfxCancelRect() { return RECT{ S(232), S(176), S(322), S(208) }; }
+static RECT SfxGoRect()     { return RECT{ S(332), S(176), S(432), S(208) }; }
+
+static void PaintSfx(HWND hwnd)
+{
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(hwnd, &ps);
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+
+    HBRUSH bg = CreateSolidBrush(C_BG);
+    FillRect(dc, &rc, bg);
+    DeleteObject(bg);
+
+    DrawTextIn(dc, Tr(L"XiaoChen Zip 自解压"), RECT{ S(28), S(14), S(432), S(44) },
+               g_fCard, C_TEXT, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, ShortName(g_sfxMsg, 46), RECT{ S(28), S(46), S(432), S(70) },
+               g_fCardSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    DrawTextIn(dc, Tr(L"解压到："), RECT{ S(28), S(86), S(92), S(114) }, g_fLabel, C_TEXT,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    {
+        RECT box = SfxEditRect();
+        InflateRect(&box, S(2), S(2));
+        FillRound(dc, box, S(6), C_PANEL2);
+        StrokeRound(dc, box, S(6), C_BORDER, 1);
+    }
+
+    {
+        RECT b = SfxBrowseRect();
+        bool hot = (g_sfxHover == 1 && g_sfxState == 0);
+        FillRound(dc, b, S(8), hot ? RGB(45, 51, 60) : C_PANEL);
+        StrokeRound(dc, b, S(8), hot ? C_ACCENT : C_BORDER, 1);
+        DrawTextIn(dc, Tr(L"浏览…"), b, g_fBtn, g_sfxState == 0 ? C_TEXT : C_SUB,
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    }
+
+    {
+        RECT hintRect{ S(96), S(118), S(432), S(138) };
+        wstring hint;
+        int color = C_SUB;
+        if (g_sfxState == 0) hint = Tr(L"留空就解到它旁边的同名文件夹");
+        else if (g_sfxState == 1) hint = Tr(L"正在解压，请稍等...");
+        else if (g_sfxState == 2) { hint = Tr(L"解压完成，正在打开文件夹"); color = C_OK; }
+        else hint = Tr(L"解压失败");
+        DrawTextIn(dc, ShortName(hint, 40), hintRect, g_fCardSub,
+                   g_sfxState == 3 ? RGB(248, 113, 113) : color,
+                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    }
+
+    RECT bar = SfxBarRect();
+    FillRound(dc, bar, S(5), C_PANEL2);
+    if (g_sfxState == 2)
+    {
+        FillRound(dc, bar, S(5), C_OK);
+    }
+    else if (g_sfxState == 1)
+    {
+        // 不确定进度：一小段来回跑，让人看得出程序在干活
+        int full = bar.right - bar.left;
+        int seg = full / 4;
+        int travel = full - seg;
+        int p = g_sfxPhase % (travel * 2);
+        if (p > travel) p = travel * 2 - p;
+        RECT b{ bar.left + p, bar.top, bar.left + p + seg, bar.bottom };
+        FillRound(dc, b, S(5), C_ACCENT);
+    }
+    else if (g_sfxState == 3)
+    {
+        FillRound(dc, bar, S(5), RGB(127, 29, 29));
+    }
+
+    {
+        RECT rCancel = SfxCancelRect();
+        FillRound(dc, rCancel, S(8), g_sfxHover == 3 ? RGB(45, 51, 60) : C_PANEL);
+        StrokeRound(dc, rCancel, S(8), C_BORDER, 1);
+        DrawTextIn(dc, (g_sfxState == 2 || g_sfxState == 3) ? Tr(L"关闭") : Tr(L"取消"),
+                   rCancel, g_fBtn, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        RECT rGo = SfxGoRect();
+        bool canGo = (g_sfxState == 0);
+        FillRound(dc, rGo, S(8), canGo ? (g_sfxHover == 2 ? C_ACCENT_HI : C_ACCENT) : RGB(37, 45, 56));
+        DrawTextIn(dc, g_sfxState == 1 ? Tr(L"解压中...") : Tr(L"开始解压"), rGo, g_fBtn,
+                   canGo ? RGB(255, 255, 255) : C_SUB, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    }
+
+    EndPaint(hwnd, &ps);
+}
+
+static int SfxHitTest(POINT pt)
+{
+    RECT b = SfxBrowseRect(), g = SfxGoRect(), c = SfxCancelRect();
+    if (PtInRect(&b, pt)) return 1;
+    if (PtInRect(&g, pt)) return 2;
+    if (PtInRect(&c, pt)) return 3;
+    return 0;
+}
+
+static void SfxBrowse(HWND owner)
+{
+    BROWSEINFOW bi{};
+    bi.hwndOwner = owner;
+    bi.lpszTitle = Tr(L"解压到哪个文件夹");
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    LPITEMIDLIST idl = SHBrowseForFolderW(&bi);
+    if (idl)
+    {
+        wchar_t buf[MAX_PATH * 2] = {};
+        if (SHGetPathFromIDListW(idl, buf) && g_sfxEdit)
+            SetWindowTextW(g_sfxEdit, buf);
+        CoTaskMemFree(idl);
+    }
+}
+
+static void SfxBegin()
+{
+    if (g_sfxState != 0) return;
+
+    wchar_t buf[MAX_PATH * 2] = {};
+    if (g_sfxEdit) GetWindowTextW(g_sfxEdit, buf, MAX_PATH * 2);
+    wstring user = buf;
+    {
+        // 临时调试
+        wchar_t dbg[MAX_PATH * 2] = {};
+        wcscpy_s(dbg, L"edit=");
+        wcscat_s(dbg, buf);
+        wcscat_s(dbg, L"\r\n");
+        FILE* fp = nullptr;
+        if (_wfopen_s(&fp, L"C:\\Users\\xiaoc\\AppData\\Local\\Temp\\sfxdbg.txt", L"a, ccs=UTF-8") == 0 && fp)
+        {
+            fwprintf(fp, L"%s", dbg);
+            fclose(fp);
+        }
+    }
+
+    fs::path self(ExePath());
+    bool isDefault = true;
+
+    if (!user.empty())
+    {
+        std::error_code ec;
+        fs::create_directories(fs::path(user), ec);
+        if (ec)
+        {
+            MessageBoxW(g_sfxWnd, Tr(L"这个文件夹建不出来，换一个吧。"), L"XiaoChen Zip",
+                        MB_ICONWARNING | MB_OK);
+            return;
+        }
+        g_sfxTarget = user;
+        isDefault = false;
+    }
+    if (isDefault)
+        g_sfxTarget = (self.parent_path() / self.stem()).wstring();
+
+    if (g_sfxEdit) EnableWindow(g_sfxEdit, FALSE);
+    g_sfxState = 1;
+    InvalidateRect(g_sfxWnd, nullptr, FALSE);
+
+    wstring inner = g_sfxInnerZip;
+    wstring dest = g_sfxTarget;
+    bool unique = isDefault;      // 自己选的文件夹就照实解，不要再加 (1)
+
+    std::thread([inner, dest, unique]()
+    {
+        int rc = Extract(fs::path(inner), fs::path(dest), unique);
+        PostMessageW(g_sfxWnd, WM_APP_DONE, (WPARAM)(rc == 0 ? 1 : 0), 0);
+    }).detach();
+}
+
+static LRESULT CALLBACK SfxEditProc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    if (m == WM_KEYDOWN && w == VK_RETURN)
+    {
+        SfxBegin();
+        return 0;
+    }
+    return CallWindowProcW(g_sfxEditOld, h, m, w, l);
+}
+
+static LRESULT CALLBACK SfxProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg)
+    {
+    case WM_CREATE:
+        SetTimer(hwnd, 1, 30, nullptr);
+        return 0;
+
+    case WM_PAINT:
+        PaintSfx(hwnd);
+        return 0;
+
+    case WM_ERASEBKGND:
+        return 1;
+
+    case WM_CTLCOLOREDIT:
+        SetTextColor((HDC)wp, C_TEXT);
+        SetBkColor((HDC)wp, C_PANEL2);
+        return (LRESULT)g_brPanel2;
+
+    case WM_MOUSEMOVE:
+    {
+        POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        int hit = SfxHitTest(pt);
+        if (hit != g_sfxHover)
+        {
+            g_sfxHover = hit;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        TRACKMOUSEEVENT tme{ sizeof(TRACKMOUSEEVENT), TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
+        SetCursor(LoadCursorW(nullptr, hit ? IDC_HAND : IDC_ARROW));
+        return 0;
+    }
+
+    case WM_MOUSELEAVE:
+        g_sfxHover = 0;
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+
+    case WM_LBUTTONDOWN:
+    {
+        POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        int hit = SfxHitTest(pt);
+        if (hit == 1) { if (g_sfxState == 0) SfxBrowse(hwnd); }
+        else if (hit == 2) SfxBegin();
+        else if (hit == 3) DestroyWindow(hwnd);
+        return 0;
+    }
+
+    case WM_TIMER:
+        if (wp == 1)
+        {
+            if (g_sfxState == 1)
+            {
+                ++g_sfxPhase;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+        }
+        else if (wp == 2)
+        {
+            KillTimer(hwnd, 2);
+            DestroyWindow(hwnd);
+        }
+        return 0;
+
+    case WM_APP_DONE:
+    {
+        g_sfxState = (wp == 1) ? 2 : 3;
+        InvalidateRect(hwnd, nullptr, FALSE);
+        UpdateWindow(hwnd);
+
+        if (g_sfxState == 2)
+            SetTimer(hwnd, 2, 1200, nullptr);   // 让「解压完成」露一下脸再关
+        else if (!g_sfxLog.empty())
+            MessageBoxW(hwnd, g_sfxLog.c_str(), L"XiaoChen Zip", MB_ICONWARNING | MB_OK);
+        return 0;
+    }
+
+    case WM_CLOSE:
+        DestroyWindow(hwnd);
+        return 0;
+
+    case WM_DESTROY:
+        KillTimer(hwnd, 1);
+        KillTimer(hwnd, 2);
+        g_sfxWnd = nullptr;
+        g_sfxEdit = nullptr;
+        if (!g_sfxInnerZip.empty())
+        {
+            std::error_code ec;
+            fs::remove(fs::path(g_sfxInnerZip), ec);   // 临时解出来的内层包用完就删
+        }
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+
+static int RunSfxExtract()
+{
+    g_guiMode = true;
+    g_quiet = true;             // 解完自动打开目录，别的窗就不弹了
+    g_sfxState = 0;
+    g_sfxPhase = 0;
+    g_sfxHover = 0;
+
+    HINSTANCE hinst = GetModuleHandleW(nullptr);
+
+    g_brBg = CreateSolidBrush(C_BG);
+    g_brPanel = CreateSolidBrush(C_PANEL);
+    g_brPanel2 = CreateSolidBrush(C_PANEL2);
+
+    fs::path self(ExePath());
+    g_sfxMsg = self.filename().wstring();
+    g_sfxDest = (self.parent_path() / self.stem()).wstring();
+
+    if (!g_sfxClassReady)
+    {
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = SfxProc;
+        wc.hInstance = hinst;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hbrBackground = g_brBg;
+        wc.lpszClassName = L"XiaoChenZipSfx";
+        HICON appIcon = LoadIconW(hinst, MAKEINTRESOURCEW(1));
+        wc.hIcon = appIcon ? appIcon : LoadIconW(nullptr, IDI_APPLICATION);
+        wc.hIconSm = wc.hIcon;
+        RegisterClassExW(&wc);
+        g_sfxClassReady = true;
+    }
+
+    DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
+    RECT wr{ 0, 0, S(SFX_W), S(SFX_H) };
+    AdjustWindowRectEx(&wr, style, FALSE, 0);
+    int w = wr.right - wr.left;
+    int h = wr.bottom - wr.top;
+    int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
+    int y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+
+    g_sfxWnd = CreateWindowExW(0, L"XiaoChenZipSfx", Tr(L"XiaoChen Zip 自解压"), style,
+                               x, y, w, h, nullptr, nullptr, hinst, nullptr);
+    if (!g_sfxWnd)
+        return 1;
+
+    BOOL darkTitle = TRUE;
+    DwmSetWindowAttribute(g_sfxWnd, 20, &darkTitle, sizeof(darkTitle));
+
+    CreateFonts();
+    g_hwnd = g_sfxWnd;          // 日志/密码框都挂这个小窗上
+    gLog = [](const wstring& s) { g_sfxLog = s; };
+
+    // 解压目标：默认空着，用户想改就填或者点「浏览」
+    RECT er = SfxEditRect();
+    g_sfxEdit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
+                                er.left + S(8), er.top + S(3), (er.right - er.left) - S(16), S(24),
+                                g_sfxWnd, (HMENU)71, hinst, nullptr);
+    if (g_sfxEdit)
+    {
+        SendMessageW(g_sfxEdit, WM_SETFONT, (WPARAM)g_fLabel, TRUE);
+        SendMessageW(g_sfxEdit, EM_SETCUEBANNER, TRUE,
+                     (LPARAM)Tr(L"留空＝解到旁边的同名文件夹"));
+        g_sfxEditOld = (WNDPROC)SetWindowLongPtrW(g_sfxEdit, GWLP_WNDPROC, (LONG_PTR)SfxEditProc);
+    }
+
+    ShowWindow(g_sfxWnd, SW_SHOW);
+    UpdateWindow(g_sfxWnd);
+    if (g_sfxEdit) SetFocus(g_sfxEdit);
+
+    MSG msg;
+    while (GetMessageW(&msg, nullptr, 0, 0))
+    {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    return 0;
+}
+
 static int RunGui(const wchar_t* initialPath)
 {
     g_guiMode = true;
@@ -3971,8 +4729,8 @@ static int RunGui(const wchar_t* initialPath)
 
     if (initialPath && *initialPath)
     {
-        g_path = initialPath;
-        SetStatus(Tr(L"已选择：") + fs::path(g_path).filename().wstring());
+        AddItemPath(initialPath);
+        SyncItemsStatus();
     }
 
     ShowWindow(g_hwnd, SW_SHOW);
@@ -3999,19 +4757,422 @@ static int RunGui(const wchar_t* initialPath)
     return 0;
 }
 
+// ---------------------------------------------------------------- 添加到压缩包
+// 点「压缩」先开这个窗：格式、强度、保存位置、密码都在这儿定，再开始压
+
+static HWND    g_addWnd = nullptr;
+static HWND    g_addPwEdit = nullptr;
+static WNDPROC g_addEditOld = nullptr;
+static bool    g_addOk = false;
+static bool    g_addClassReady = false;
+static int     g_addHover = HID_NONE;
+static int     g_addFmt = 0;
+static int     g_addLevel = 2;
+static int     g_addOut = 0;
+static wstring g_addOutDir;
+static vector<Hotzone> g_addHot;
+
+static const int ADD_W = 760;
+static const int ADD_H = 504;
+
+static RECT AddChipRect(int i)
+{
+    int col = i % 6, row = i / 6;
+    int cw = 110, ch = 34, gap = 8;
+    int x = 32 + col * (cw + gap);
+    int y = 114 + row * (ch + gap);
+    return RECT{ S(x), S(y), S(x + cw), S(y + ch) };
+}
+
+static void BuildAddZones()
+{
+    g_addHot.clear();
+    for (int i = 0; i < kFmtCount; ++i)
+    {
+        Hotzone h;
+        h.r = AddChipRect(i);
+        h.id = 100 + i;
+        g_addHot.push_back(h);
+    }
+    auto add = [](int l, int t, int r, int b, int id)
+    {
+        Hotzone h;
+        h.r = RECT{ S(l), S(t), S(r), S(b) };
+        h.id = id;
+        g_addHot.push_back(h);
+    };
+    add(140, 246, 240, 278, 30);          // 存储
+    add(248, 246, 348, 278, 31);          // 快
+    add(356, 246, 456, 278, 32);          // 标准
+    add(464, 246, 564, 278, 33);          // 最大
+    if (!FmtFixedOutDir(g_addFmt))
+    {
+        add(140, 292, 300, 326, 40);          // 与源文件同目录
+        add(308, 292, 428, 326, 41);          // 指定文件夹
+        add(596, 320, 704, 348, 42);          // 更改
+    }
+    add(ADD_W - 272, 440, ADD_W - 160, 478, 50);   // 取消
+    add(ADD_W - 148, 440, ADD_W - 30, 478, 51);    // 开始压缩
+}
+
+static int AddHitTest(POINT pt)
+{
+    for (const auto& h : g_addHot)
+        if (pt.x >= h.r.left && pt.x < h.r.right && pt.y >= h.r.top && pt.y < h.r.bottom)
+            return h.id;
+    return HID_NONE;
+}
+
+static void PickOutDirForAdd(HWND owner)
+{
+    BROWSEINFOW bi{};
+    bi.hwndOwner = owner;
+    bi.lpszTitle = Tr(L"压缩包放到哪个文件夹");
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    LPITEMIDLIST idl = SHBrowseForFolderW(&bi);
+    if (idl)
+    {
+        wchar_t buf[MAX_PATH] = {};
+        if (SHGetPathFromIDListW(idl, buf))
+        {
+            g_addOutDir = buf;
+            g_addOut = 1;
+        }
+        CoTaskMemFree(idl);
+    }
+}
+
+static void PaintAdd(HWND hwnd)
+{
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(hwnd, &ps);
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+
+    HBRUSH bg = CreateSolidBrush(C_BG);
+    FillRect(dc, &rc, bg);
+    DeleteObject(bg);
+
+    DrawTextIn(dc, Tr(L"添加到压缩包"), RECT{ S(32), S(14), rc.right - S(32), S(50) },
+               g_fSetTitle, C_TEXT, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    {
+        wstring sub = g_items.size() > 1
+            ? FmtS(Tr(L"把选中的 %s 个项目打进一个包"), { std::to_wstring(g_items.size()) })
+            : Tr(L"设置好了就点「开始压缩」");
+        DrawTextIn(dc, sub, RECT{ S(32), S(50), rc.right - S(32), S(74) },
+                   g_fSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    }
+
+    // ---- 格式
+    DrawTextIn(dc, Tr(L"压缩格式"), RECT{ S(32), S(82), S(300), S(108) }, g_fLabel, C_TEXT,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, FmtS(Tr(L"共 %s 种"), { std::to_wstring(kFmtCount) }),
+               RECT{ S(ADD_W - 240), S(82), S(ADD_W - 32), S(108) }, g_fCardSub, C_SUB,
+               DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+
+    for (int i = 0; i < kFmtCount; ++i)
+    {
+        RECT r = AddChipRect(i);
+        bool sel = (i == g_addFmt);
+        bool hot = (g_addHover == 100 + i);
+        FillRound(dc, r, S(8), sel ? C_ACCENT : (hot ? RGB(45, 51, 60) : C_PANEL2));
+        if (!sel)
+            StrokeRound(dc, r, S(8), hot ? C_ACCENT : C_BORDER, 1);
+        DrawTextIn(dc, kFmts[i].label, r, g_fCardSub, sel ? RGB(255, 255, 255) : C_TEXT,
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    }
+
+    // ---- 强度
+    DrawTextIn(dc, Tr(L"压缩强度"), RECT{ S(32), S(246), S(132), S(278) }, g_fLabel, C_TEXT,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    DrawSeg(dc, RECT{ S(140), S(246), S(240), S(278) }, Tr(L"存储"), g_addLevel == 0);
+    DrawSeg(dc, RECT{ S(248), S(246), S(348), S(278) }, Tr(L"快"), g_addLevel == 1);
+    DrawSeg(dc, RECT{ S(356), S(246), S(456), S(278) }, Tr(L"标准"), g_addLevel == 2);
+    DrawSeg(dc, RECT{ S(464), S(246), S(564), S(278) }, Tr(L"最大"), g_addLevel == 3);
+
+    // ---- 保存位置（EXE 自解压 / ISO 固定放源文件旁边，不给选）
+    DrawTextIn(dc, Tr(L"保存位置"), RECT{ S(32), S(292), S(132), S(326) }, g_fLabel, C_TEXT,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    if (FmtFixedOutDir(g_addFmt))
+    {
+        DrawTextIn(dc, Tr(L"这个格式固定生成在源文件旁边，不用选位置"),
+                   RECT{ S(140), S(292), S(ADD_W - 32), S(326) }, g_fCardSub, C_SUB,
+                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    }
+    else
+    {
+        DrawSeg(dc, RECT{ S(140), S(292), S(300), S(326) }, Tr(L"与源文件同目录"), g_addOut == 0);
+        DrawSeg(dc, RECT{ S(308), S(292), S(428), S(326) }, Tr(L"指定文件夹"), g_addOut == 1);
+
+        if (g_addOut == 1)
+        {
+            wstring hint = g_addOutDir.empty() ? Tr(L"还没选文件夹，点右边「更改」") : g_addOutDir;
+            DrawTextIn(dc, ShortName(hint, 56), RECT{ S(140), S(326), S(580), S(348) }, g_fCardSub, C_SUB,
+                       DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            DrawTextIn(dc, Tr(L"更改"), RECT{ S(596), S(320), S(704), S(348) }, g_fCardSub,
+                       g_addHover == 42 ? C_ACCENT_HI : C_ACCENT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+        }
+    }
+
+    // ---- 密码
+    DrawTextIn(dc, Tr(L"压缩密码"), RECT{ S(32), S(354), S(132), S(382) }, g_fLabel, C_TEXT,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    {
+        RECT box{ S(138), S(352), S(446), S(386) };
+        FillRound(dc, box, S(6), C_PANEL2);
+        StrokeRound(dc, box, S(6), C_BORDER, 1);
+    }
+    DrawTextIn(dc, Tr(L"留空＝不加密；填了统一用 ZIP（AES-256）封装，解压时要输这个密码"),
+               RECT{ S(32), S(390), rc.right - S(32), S(410) }, g_fCardSub, C_SUB,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    // ---- 按钮
+    {
+        RECT rCancel{ S(ADD_W - 272), S(440), S(ADD_W - 160), S(478) };
+        FillRound(dc, rCancel, S(8), g_addHover == 50 ? RGB(45, 51, 60) : C_PANEL);
+        StrokeRound(dc, rCancel, S(8), C_BORDER, 1);
+        DrawTextIn(dc, Tr(L"取消"), rCancel, g_fBtn, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        RECT rGo{ S(ADD_W - 148), S(440), S(ADD_W - 30), S(478) };
+        FillRound(dc, rGo, S(8), g_addHover == 51 ? C_ACCENT_HI : C_ACCENT);
+        DrawTextIn(dc, Tr(L"开始压缩"), rGo, g_fBtn, RGB(255, 255, 255),
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    }
+
+    EndPaint(hwnd, &ps);
+}
+
+static LRESULT CALLBACK AddEditProc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    if (m == WM_KEYDOWN)
+    {
+        if (w == VK_RETURN) { PostMessageW(g_addWnd, WM_COMMAND, 51, 0); return 0; }
+        if (w == VK_ESCAPE) { PostMessageW(g_addWnd, WM_COMMAND, 50, 0); return 0; }
+    }
+    return CallWindowProcW(g_addEditOld, h, m, w, l);
+}
+
+static LRESULT CALLBACK AddProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg)
+    {
+    case WM_PAINT:
+        PaintAdd(hwnd);
+        return 0;
+
+    case WM_ERASEBKGND:
+        return 1;
+
+    case WM_CTLCOLOREDIT:
+        SetTextColor((HDC)wp, C_TEXT);
+        SetBkColor((HDC)wp, C_PANEL2);
+        return (LRESULT)g_brPanel2;
+
+    case WM_COMMAND:
+        if (LOWORD(wp) == 51)
+        {
+            wchar_t pwb[256] = {};
+            if (g_addPwEdit) GetWindowTextW(g_addPwEdit, pwb, 256);
+            g_password = pwb;
+            g_cfg.format = g_addFmt;
+            g_cfg.level = g_addLevel;
+            g_cfg.outMode = FmtFixedOutDir(g_addFmt) ? 0 : g_addOut;
+            g_cfg.outDir = g_addOutDir;
+            if (g_cfg.outMode == 1 && g_cfg.outDir.empty())
+                g_cfg.outMode = 0;
+            SaveSettings();
+            g_addOk = true;
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        if (LOWORD(wp) == 50)
+        {
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        return 0;
+
+    case WM_MOUSEMOVE:
+    {
+        POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        int hit = AddHitTest(pt);
+        if (hit != g_addHover)
+        {
+            g_addHover = hit;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        TRACKMOUSEEVENT tme{ sizeof(TRACKMOUSEEVENT), TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
+        SetCursor(LoadCursorW(nullptr, hit != HID_NONE ? IDC_HAND : IDC_ARROW));
+        return 0;
+    }
+
+    case WM_MOUSELEAVE:
+        g_addHover = HID_NONE;
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+
+    case WM_LBUTTONDOWN:
+    {
+        POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        int hit = AddHitTest(pt);
+
+        if (hit >= 100 && hit < 100 + kFmtCount)
+        {
+            g_addFmt = hit - 100;
+            if (FmtFixedOutDir(g_addFmt))
+                g_addOut = 0;          // EXE / ISO 不用选位置
+            BuildAddZones();           // 保存位置那几块要不要画，跟着格式变
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+
+        switch (hit)
+        {
+        case 30: g_addLevel = 0; break;
+        case 31: g_addLevel = 1; break;
+        case 32: g_addLevel = 2; break;
+        case 33: g_addLevel = 3; break;
+        case 40: g_addOut = 0; break;
+        case 41:
+            g_addOut = 1;
+            if (g_addOutDir.empty())
+                PickOutDirForAdd(hwnd);
+            break;
+        case 42: PickOutDirForAdd(hwnd); break;
+        case 50: DestroyWindow(hwnd); return 0;
+        case 51: SendMessageW(hwnd, WM_COMMAND, 51, 0); return 0;
+        }
+
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+    }
+
+    case WM_CLOSE:
+        DestroyWindow(hwnd);
+        return 0;
+
+    case WM_DESTROY:
+        g_addWnd = nullptr;
+        g_addPwEdit = nullptr;
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static bool ShowAddDialog()
+{
+    if (g_addWnd)
+    {
+        SetForegroundWindow(g_addWnd);
+        return false;
+    }
+    if (g_items.empty())
+    {
+        SetStatus(Tr(L"先选好要压缩的文件或文件夹"));
+        return false;
+    }
+
+    g_addFmt = ClampFmt(g_cfg.format);
+    g_addLevel = g_cfg.level;
+    g_addOutDir = g_cfg.outDir;
+    g_addOut = (g_cfg.outMode == 1 && !g_addOutDir.empty()) ? 1 : 0;
+    g_addOk = false;
+    g_addHover = HID_NONE;
+    BuildAddZones();
+
+    HINSTANCE hinst = GetModuleHandleW(nullptr);
+    if (!g_addClassReady)
+    {
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = AddProc;
+        wc.hInstance = hinst;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hbrBackground = g_brBg;
+        wc.lpszClassName = L"XiaoChenZipAddTo";
+        wc.hIcon = LoadIconW(hinst, MAKEINTRESOURCEW(1));
+        wc.hIconSm = wc.hIcon;
+        RegisterClassExW(&wc);
+        g_addClassReady = true;
+    }
+
+    DWORD style = WS_POPUP | WS_CAPTION;
+    RECT wr{ 0, 0, S(ADD_W), S(ADD_H) };
+    AdjustWindowRectEx(&wr, style, FALSE, 0);
+    int w = wr.right - wr.left;
+    int h = wr.bottom - wr.top;
+
+    RECT pr;
+    GetWindowRect(g_hwnd, &pr);
+    int x = pr.left + ((pr.right - pr.left) - w) / 2;
+    int y = pr.top + ((pr.bottom - pr.top) - h) / 2;
+
+    g_addWnd = CreateWindowExW(0, L"XiaoChenZipAddTo", Tr(L"添加到压缩包"), style, x, y, w, h,
+                               g_hwnd, nullptr, hinst, nullptr);
+    if (!g_addWnd)
+        return false;
+
+    BOOL darkTitle = TRUE;
+    DwmSetWindowAttribute(g_addWnd, 20, &darkTitle, sizeof(darkTitle));
+
+    g_addPwEdit = CreateWindowExW(0, L"EDIT", L"",
+                                  WS_CHILD | WS_VISIBLE | ES_PASSWORD | ES_AUTOHSCROLL,
+                                  S(148), S(358), S(288), S(26),
+                                  g_addWnd, (HMENU)61, hinst, nullptr);
+    if (g_addPwEdit)
+    {
+        SendMessageW(g_addPwEdit, WM_SETFONT, (WPARAM)g_fLabel, TRUE);
+        SendMessageW(g_addPwEdit, EM_SETPASSWORDCHAR, (WPARAM)L'●', 0);
+        if (!g_password.empty())
+            SetWindowTextW(g_addPwEdit, g_password.c_str());
+        g_addEditOld = (WNDPROC)SetWindowLongPtrW(g_addPwEdit, GWLP_WNDPROC, (LONG_PTR)AddEditProc);
+    }
+
+    ShowWindow(g_addWnd, SW_SHOW);
+    UpdateWindow(g_addWnd);
+    if (g_addPwEdit) SetFocus(g_addPwEdit);
+
+    EnableWindow(g_hwnd, FALSE);
+
+    MSG msg;
+    while (g_addWnd && GetMessageW(&msg, nullptr, 0, 0))
+    {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+
+    EnableWindow(g_hwnd, TRUE);
+    SetForegroundWindow(g_hwnd);
+    InvalidateRect(g_hwnd, nullptr, FALSE);
+    return g_addOk;
+}
+
 // ---------------------------------------------------------------- 密码输入框
 
-static HWND g_pwWnd = nullptr, g_pwEdit = nullptr;
+static HWND g_pwWnd = nullptr;
+static HWND g_pwEdit = nullptr;
 static bool g_pwOk = false;
 static bool g_pwClassReady = false;
 static WNDPROC g_pwEditOld = nullptr;
+static wstring g_pwText;   // 点「确定」的瞬间就把输入框里的内容抄出来：
+                           // 窗口一销毁，编辑框句柄就失效了，事后再 GetWindowTextW 只会拿到空串
+
+static void PwAccept()
+{
+    wchar_t buf[512] = {};
+    if (g_pwEdit) GetWindowTextW(g_pwEdit, buf, 512);
+    g_pwText = buf;
+    g_pwOk = true;
+    if (g_pwWnd) DestroyWindow(g_pwWnd);
+}
 
 static LRESULT CALLBACK PwEditProc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
     if (m == WM_KEYDOWN)
     {
-        if (w == VK_RETURN) { g_pwOk = true; DestroyWindow(g_pwWnd); return 0; }
-        if (w == VK_ESCAPE) { DestroyWindow(g_pwWnd); return 0; }
+        if (w == VK_RETURN) { PwAccept(); return 0; }
+        if (w == VK_ESCAPE) { if (g_pwWnd) DestroyWindow(g_pwWnd); return 0; }
     }
     return CallWindowProcW(g_pwEditOld, h, m, w, l);
 }
@@ -4073,7 +5234,7 @@ static LRESULT CALLBACK PwProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     {
         POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
         RECT okr = PwOkRect(hwnd), car = PwCancelRect(hwnd);
-        if (PtInRect(&okr, pt)) { g_pwOk = true; DestroyWindow(hwnd); }
+        if (PtInRect(&okr, pt)) { PwAccept(); }
         else if (PtInRect(&car, pt)) { DestroyWindow(hwnd); }
         return 0;
     }
@@ -4110,6 +5271,7 @@ static bool AskPasswordDialog()
     }
 
     g_pwOk = false;
+    g_pwText.clear();
 
     DWORD style = WS_POPUP | WS_CAPTION;
     RECT wr{ 0, 0, S(460), S(190) };
@@ -4151,19 +5313,15 @@ static bool AskPasswordDialog()
         DispatchMessageW(&msg);
     }
 
-    bool ok = g_pwOk;
-    if (ok && g_pwEdit)
-    {
-        wchar_t buf[512] = {};
-        GetWindowTextW(g_pwEdit, buf, 512);
-        g_password = buf;
-    }
+    bool ok = g_pwOk && !g_pwText.empty();
+    if (ok) g_password = g_pwText;
+    g_pwText.clear();
     g_pwEdit = nullptr;
     g_pwEditOld = nullptr;
 
     EnableWindow(g_hwnd, TRUE);
     SetForegroundWindow(g_hwnd);
-    return ok && !g_password.empty();
+    return ok;
 }
 
 // ---------------------------------------------------------------- 文件预览窗口
@@ -4424,8 +5582,7 @@ static bool LoadPreviewEntry()
         {
             g_pvInfo = Tr(L"这是一个目录，没有内容可预览");
             PvSetText(g_pvInfo);
-            PvInvalidateBody();
-            return true;
+            PvInvalidateBody();            return true;
         }
 
         file = g_pvTmp / fs::path(name);
@@ -4963,6 +6120,36 @@ static LRESULT CALLBACK PvProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+// 列表和文本控件被系统重画时会先擦一遍背景，那一下就是「闪」。
+// 接管它们的消息，自己只填一次底色，不让系统擦除。
+static WNDPROC g_pvListOld = nullptr;
+static WNDPROC g_pvEditOld = nullptr;
+
+static LRESULT CALLBACK PvListWndProc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    if (m == WM_ERASEBKGND)
+    {
+        HDC dc = (HDC)w;
+        RECT rc;
+        GetClientRect(h, &rc);
+        FillRect(dc, &rc, g_brPanel2);
+        return 1;
+    }
+    return CallWindowProcW(g_pvListOld, h, m, w, l);
+}
+
+static LRESULT CALLBACK PvEditWndProc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    if (m == WM_ERASEBKGND)
+    {
+        HDC dc = (HDC)w;
+        RECT rc;
+        GetClientRect(h, &rc);
+        FillRect(dc, &rc, g_brPanel2);
+        return 1;
+    }
+    return CallWindowProcW(g_pvEditOld, h, m, w, l);
+}
 
 // 只把「内容区 + 扫描状态」刷一遍，不整窗重画
 static void PvInvalidateBody()
@@ -4977,13 +6164,13 @@ static void PvInvalidateBody()
 
 static void OpenPreview()
 {
-    if (g_path.empty())
+    if (g_items.empty())
     {
         SetStatus(Tr(L"请先选择或拖入一个文件／文件夹"));
         return;
     }
     std::error_code ec;
-    if (fs::is_directory(fs::path(g_path), ec))
+    if (fs::is_directory(fs::path(g_items[0]), ec))
     {
         SetStatus(Tr(L"文件夹没法预览，选一个文件或压缩包吧"));
         return;
@@ -5004,7 +6191,7 @@ static void OpenPreview()
     if (g_pvImg) { delete g_pvImg; g_pvImg = nullptr; }
     g_pvShowImg = false;
 
-    wstring filePath = g_path;
+    wstring filePath = g_items[0];
     wstring tar = FindTar();
 
     // 先当压缩包试试，读不出来就当普通文件预览
@@ -5136,9 +6323,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     LoadSettings();
 
-    // 双击自己生成的自解压 exe：直接进界面并自动解压，不走命令行解析
+    // 双击自己生成的自解压 exe：只开一个小窗解压，不走整套主界面
     if (DetectSfx())
-        return RunGui(g_sfxInnerZip.c_str());
+        return RunSfxExtract();
+
 
     int argc = 0;
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
@@ -5285,6 +6473,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
         return 0;
     }
 
+    // 三个以上位置参数：前几个都是要压的内容，最后一个当输出包（多选打包的命令行写法）
+    if (pos.size() > 2)
+    {
+        vector<fs::path> sources;
+        for (size_t i = 0; i + 1 < pos.size(); ++i)
+            sources.push_back(fs::path(pos[i]));
+        int rc = CompressMany(sources, fs::path(pos.back()), true);
+        LocalFree(argv);
+        return rc;
+    }
+
     fs::path out;
     if (pos.size() >= 2)
         out = fs::path(pos[1]);
@@ -5292,4 +6491,3 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
     LocalFree(argv);
     return rc;
 }
-

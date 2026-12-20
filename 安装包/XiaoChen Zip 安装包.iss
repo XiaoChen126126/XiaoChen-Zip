@@ -7,7 +7,7 @@
 ;       程序里还能在「设置」里切换全部 15 种界面语言（含越南语、印尼语）。
 
 #define AppName "XiaoChen Zip"
-#define AppVersion "1.7"
+#define AppVersion "1.8"
 #define AppPublisher "XiaoChen"
 #define AppExeName "XiaoChen Zip.exe"
 

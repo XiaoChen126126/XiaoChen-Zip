@@ -7,9 +7,11 @@
 ;       程序里还能在「设置」里切换全部 15 种界面语言（含越南语、印尼语）。
 
 #define AppName "XiaoChen Zip"
-#define AppVersion "2.0"
+#define AppVersion "2.1"
 #define AppPublisher "XiaoChen"
 #define AppExeName "XiaoChen Zip.exe"
+; 卸载走程序自己的 -uninstall，不再生成 4 MB 的 unins000.exe
+#define UninstKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\{{DC745778-082C-4E80-9E52-91E668519490}_is1"
 
 [Setup]
 AppId={{DC745778-082C-4E80-9E52-91E668519490}
@@ -17,14 +19,14 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
-VersionInfoVersion=2.0.0.0
+VersionInfoVersion=2.1.0.0
 VersionInfoDescription={#AppName} 安装程序
 VersionInfoProductName={#AppName}
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
-UninstallDisplayIcon={app}\{#AppExeName}
+Uninstallable=no
 UninstallDisplayName={#AppName}
 Compression=lzma2/max
 SolidCompression=yes
@@ -140,13 +142,32 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:Tas
 Source: "..\XiaoChen Zip\x64\Release\XiaoChen Zip.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "使用说明.txt"; DestDir: "{app}"; Flags: ignoreversion
 
+[InstallDelete]
+; 老版本留下的 Inno 卸载程序，装新版本时清掉（4 MB 多，用不着了）
+Type: files; Name: "{app}\unins000.exe"
+Type: files; Name: "{app}\unins000.dat"
+Type: files; Name: "{app}\unins000.msg"
+Type: files; Name: "{app}\unins001.exe"
+
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"
 Name: "{group}\{cm:UserGuide}"; Filename: "{app}\使用说明.txt"
-Name: "{group}\{cm:Uninstall}"; Filename: "{uninstallexe}"
+Name: "{group}\{cm:Uninstall}"; Filename: "{app}\{#AppExeName}"; Parameters: "-uninstall"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Registry]
+; 控制面板「应用和功能」里的卸载条目（指向程序自己，不再有 unins000.exe）
+Root: HKLM; Subkey: "{#UninstKey}"; ValueType: string; ValueName: "DisplayName";     ValueData: "{#AppName}";                    Flags: uninsdeletekey
+Root: HKLM; Subkey: "{#UninstKey}"; ValueType: string; ValueName: "DisplayVersion";  ValueData: "{#AppVersion}"
+Root: HKLM; Subkey: "{#UninstKey}"; ValueType: string; ValueName: "Publisher";       ValueData: "{#AppPublisher}"
+Root: HKLM; Subkey: "{#UninstKey}"; ValueType: string; ValueName: "DisplayIcon";     ValueData: "{app}\{#AppExeName},0"
+Root: HKLM; Subkey: "{#UninstKey}"; ValueType: string; ValueName: "InstallLocation"; ValueData: "{app}"
+Root: HKLM; Subkey: "{#UninstKey}"; ValueType: string; ValueName: "UninstallString"; ValueData: """{app}\{#AppExeName}"" -uninstall"
+Root: HKLM; Subkey: "{#UninstKey}"; ValueType: string; ValueName: "QuietUninstallString"; ValueData: """{app}\{#AppExeName}"" -uninstall -quiet"
+Root: HKLM; Subkey: "{#UninstKey}"; ValueType: dword;  ValueName: "NoModify";       ValueData: "1"
+Root: HKLM; Subkey: "{#UninstKey}"; ValueType: dword;  ValueName: "NoRepair";       ValueData: "1"
+Root: HKLM; Subkey: "{#UninstKey}"; ValueType: dword;  ValueName: "EstimatedSize";  ValueData: "700"
+
 ; 安装时选的界面语言留给程序首次启动用（程序读不到 ini 时会读这里）
 Root: HKCU; Subkey: "Software\XiaoChen Zip"; ValueType: string; ValueName: "Lang"; ValueData: "zhcn"; Flags: uninsdeletekey; Languages: chinesesimplified
 Root: HKCU; Subkey: "Software\XiaoChen Zip"; ValueType: string; ValueName: "Lang"; ValueData: "zhtw"; Flags: uninsdeletekey; Languages: chinesetrad

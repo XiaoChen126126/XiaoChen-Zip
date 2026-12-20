@@ -157,6 +157,13 @@ static const TrRow kTr[] =
     { L"一直用深色，白天晚上都一样", L"一直用深色，白天晚上都一樣", L"Always dark, day and night", L"常にダーク。昼夜を問わず同じ見た目" },
     { L"一直用浅色，白天看着更清楚", L"一直用淺色，白天看著更清楚", L"Always light, easier to read in daylight", L"常にライト。明るい場所で見やすい" },
 
+    // ---- 卸载
+    { L"确定要卸载 XiaoChen Zip 吗？\n\n程序文件、开始菜单和桌面快捷方式、文件关联都会清掉，设置文件也一起删除。",
+      L"確定要解除安裝 XiaoChen Zip 嗎？\n\n程式檔案、開始功能表和桌面捷徑、檔案關聯都會清掉，設定檔也一起刪除。",
+      L"Uninstall XiaoChen Zip?\n\nProgram files, shortcuts, file associations and your settings will all be removed.",
+      L"XiaoChen Zip をアンインストールしますか？\n\nプログラム、ショートカット、ファイル関連付け、設定もすべて削除されます。" },
+    { L"卸载完成。", L"解除安裝完成。", L"Uninstall finished.", L"アンインストールが完了しました。" },
+
     // ---- 文件对话框
     { L"压缩包", L"壓縮包", L"Archives", L"アーカイブ" },
     { L"所有文件", L"所有檔案", L"All files", L"すべてのファイル" },
@@ -4009,7 +4016,7 @@ static const int SET_W = 620;
 static const int SET_H = 1006;
 
 // ---------------------------------------------------------------- 检查更新
-static const wchar_t* kAppVer    = L"2.0";
+static const wchar_t* kAppVer    = L"2.1";
 static const wchar_t* kReleaseUrl = L"https://github.com/XiaoChen126126/XiaoChen-Zip/releases";
 
 // "v1.9.2" / "1.9" → 数字串，方便逐段比大小
@@ -6735,9 +6742,133 @@ static bool ConsoleAvailable()
     return false;
 }
 
+// ---------------------------------------------------------------- 卸载
+// 不用 Inno 自带的卸载引擎（那个 unins000.exe 有 4 MB 多），改成程序自己卸
+
+static bool IsElevatedNow()
+{
+    BOOL adm = FALSE;
+    PSID sid = nullptr;
+    SID_IDENTIFIER_AUTHORITY nt = SECURITY_NT_AUTHORITY;
+    if (AllocateAndInitializeSid(&nt, 2, SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_ADMINS,
+                                 0, 0, 0, 0, 0, 0, &sid))
+    {
+        CheckTokenMembership(nullptr, sid, &adm);
+        FreeSid(sid);
+    }
+    return adm != FALSE;
+}
+
+static bool DirWritableNow(const fs::path& dir)
+{
+    fs::path probe = dir / L"__xz_probe.tmp";
+    HANDLE h = CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (h == INVALID_HANDLE_VALUE)
+        return false;
+    CloseHandle(h);
+    return true;
+}
+
+static int RunUninstall(bool quiet)
+{
+    wstring self = ExePath();
+    fs::path selfPath(self);
+    fs::path dir = selfPath.parent_path();
+
+    // 装在 Program Files 下要提权才能删；装在用户目录就直接干
+    if (!IsElevatedNow() && !DirWritableNow(dir))
+    {
+        SHELLEXECUTEINFOW sei{};
+        sei.cbSize = sizeof(sei);
+        sei.lpVerb = L"runas";
+        sei.lpFile = self.c_str();
+        sei.lpParameters = quiet ? L"-uninstall -quiet" : L"-uninstall";
+        sei.nShow = SW_SHOWNORMAL;
+        if (!ShellExecuteExW(&sei))
+            return 0;      // 用户点了 UAC 的「否」
+        return 0;
+    }
+
+    if (!quiet)
+    {
+        wstring msg = Tr(L"确定要卸载 XiaoChen Zip 吗？\n\n程序文件、开始菜单和桌面快捷方式、文件关联都会清掉，设置文件也一起删除。");
+        if (MessageBoxW(nullptr, msg.c_str(), L"XiaoChen Zip",
+                        MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) != IDYES)
+            return 0;
+    }
+
+    // 1) 快捷方式
+    wchar_t buf[MAX_PATH] = {};
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_DESKTOPDIRECTORY, nullptr, 0, buf)))
+        DeleteFileW((fs::path(buf) / L"XiaoChen Zip.lnk").c_str());
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PROGRAMS, nullptr, 0, buf)))
+    {
+        std::error_code ec;
+        fs::remove_all(fs::path(buf) / L"XiaoChen Zip", ec);
+    }
+
+    // 2) 文件关联（右键「打开方式」/「解压到当前文件夹」）
+    ApplyAssoc(false);
+
+    // 3) 注册表：自己的键 + 控制面板的卸载项（HKLM / HKCU 都清，装哪都干净）
+    RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\XiaoChen Zip");
+    RegDeleteTreeW(HKEY_LOCAL_MACHINE,
+                   L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{DC745778-082C-4E80-9E52-91E668519490}_is1");
+    RegDeleteTreeW(HKEY_CURRENT_USER,
+                   L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{DC745778-082C-4E80-9E52-91E668519490}_is1");
+
+    // 4) 设置文件
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, buf)))
+    {
+        std::error_code ec;
+        fs::remove_all(fs::path(buf) / L"XiaoChen Zip", ec);
+    }
+
+    // 5) 程序目录里除自己以外的所有东西
+    std::error_code ec;
+    for (auto it = fs::directory_iterator(dir, ec); !ec && it != fs::directory_iterator(); )
+    {
+        std::error_code ec2;
+        if (_wcsicmp(it->path().c_str(), self.c_str()) != 0)
+            fs::remove_all(it->path(), ec2);
+        it.increment(ec2);
+    }
+
+    if (!quiet)
+        MessageBoxW(nullptr, Tr(L"卸载完成。"), L"XiaoChen Zip", MB_ICONINFORMATION | MB_OK);
+
+    // 6) 让 cmd 等一秒，把这支 exe 和空目录删掉
+    wstring cmd = L"/c ping -n 2 127.0.0.1 >nul & del /f /q \"" + self + L"\" & rmdir \"" + dir.wstring() + L"\" 2>nul";
+    ShellExecuteW(nullptr, L"open", L"cmd.exe", cmd.c_str(), nullptr, SW_HIDE);
+    return 0;
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
+    // 卸载入口：控制面板 / 开始菜单里的「卸载」都会带 -uninstall
+    {
+        int n = 0;
+        wchar_t** av = CommandLineToArgvW(GetCommandLineW(), &n);
+        if (av)
+        {
+            bool wantUninstall = false, wantQuiet = false;
+            for (int i = 1; i < n; ++i)
+            {
+                if (_wcsicmp(av[i], L"-uninstall") == 0) wantUninstall = true;
+                if (_wcsicmp(av[i], L"-quiet") == 0 || _wcsicmp(av[i], L"-q") == 0) wantQuiet = true;
+            }
+            LocalFree(av);
+            if (wantUninstall)
+            {
+                LoadSettings();
+                return RunUninstall(wantQuiet);
+            }
+        }
+    }
+
     LoadSettings();
 
     // 双击自己生成的自解压 exe：只开一个小窗解压，不走整套主界面

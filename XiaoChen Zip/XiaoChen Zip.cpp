@@ -148,6 +148,15 @@ static const TrRow kTr[] =
     { L"正式版", L"正式版", L"stable release", L"正式版" },
     { L"发现新%s %s，当前是 v%s。\n\n现在打开发布页吗？", L"發現新%s %s，目前是 v%s。\n\n現在開啟發佈頁嗎？", L"New %s %s found (you have v%s).\n\nOpen the release page now?", L"新しい%s %s があります（現在 v%s）。\n\nリリースページを開きますか？" },
 
+    // ---- 外观（深色 / 浅色）
+    { L"外观", L"外觀", L"Appearance", L"外観" },
+    { L"跟随系统", L"跟隨系統", L"Follow system", L"システムに合わせる" },
+    { L"深色", L"深色", L"Dark", L"ダーク" },
+    { L"浅色", L"淺色", L"Light", L"ライト" },
+    { L"跟着 Windows 的「应用模式」走，系统换深色它也换", L"跟著 Windows 的「應用模式」走，系統換深色它也換", L"Follow Windows app mode: switches when the system does", L"Windows の「アプリモード」に従います。システムが切り替われば追従します" },
+    { L"一直用深色，白天晚上都一样", L"一直用深色，白天晚上都一樣", L"Always dark, day and night", L"常にダーク。昼夜を問わず同じ見た目" },
+    { L"一直用浅色，白天看着更清楚", L"一直用淺色，白天看著更清楚", L"Always light, easier to read in daylight", L"常にライト。明るい場所で見やすい" },
+
     // ---- 文件对话框
     { L"压缩包", L"壓縮包", L"Archives", L"アーカイブ" },
     { L"所有文件", L"所有檔案", L"All files", L"すべてのファイル" },
@@ -1207,6 +1216,7 @@ struct AppSettings
     int     format = 0;         // 默认压缩格式（kFmts 下标，0 是 ZIP）
     int     lang = 0;           // 界面语言（Lang 枚举）
     int     updateChannel = 0;  // 0 内测版+正式版都检查  1 只检查正式版
+    int     theme = 0;          // 0 跟随系统  1 深色  2 浅色
 };
 
 static AppSettings g_cfg;
@@ -1305,6 +1315,8 @@ static void LoadSettings()
     g_cfg.format = (int)GetPrivateProfileIntW(L"general", L"format", 0, file.c_str());
     g_cfg.updateChannel = (int)GetPrivateProfileIntW(L"general", L"updateChannel", 0, file.c_str());
     if (g_cfg.updateChannel != 1) g_cfg.updateChannel = 0;
+    g_cfg.theme = (int)GetPrivateProfileIntW(L"general", L"theme", 0, file.c_str());
+    if (g_cfg.theme < 0 || g_cfg.theme > 2) g_cfg.theme = 0;
 
     wchar_t buf[MAX_PATH * 2] = {};
     GetPrivateProfileStringW(L"general", L"outDir", L"", buf, MAX_PATH * 2, file.c_str());
@@ -1357,6 +1369,7 @@ static void SaveSettings()
     WritePrivateProfileStringW(L"general", L"format", std::to_wstring(g_cfg.format).c_str(), file.c_str());
     WritePrivateProfileStringW(L"general", L"lang", std::to_wstring(g_cfg.lang).c_str(), file.c_str());
     WritePrivateProfileStringW(L"general", L"updateChannel", std::to_wstring(g_cfg.updateChannel).c_str(), file.c_str());
+    WritePrivateProfileStringW(L"general", L"theme", std::to_wstring(g_cfg.theme).c_str(), file.c_str());
 }
 
 // 打开某个文件或文件夹所在的资源管理器位置
@@ -3109,15 +3122,11 @@ static void Usage()
 
 // ---------------------------------------------------------------- 图形界面
 
-#define C_BG        RGB(20, 22, 26)
-#define C_PANEL     RGB(30, 34, 41)
-#define C_PANEL2    RGB(22, 25, 31)
-#define C_BORDER    RGB(50, 56, 67)
-#define C_ACCENT    RGB(59, 130, 246)
-#define C_ACCENT_HI RGB(96, 165, 250)
-#define C_TEXT      RGB(232, 235, 241)
-#define C_SUB       RGB(140, 148, 163)
-#define C_OK        RGB(52, 211, 153)
+// ---- 配色：深色 / 浅色两套，跟着主题走（0=跟随系统 1=深色 2=浅色）
+static COLORREF C_BG, C_PANEL, C_PANEL2, C_BORDER, C_ACCENT, C_ACCENT_HI;
+static COLORREF C_TEXT, C_SUB, C_OK, C_HOVER, C_TRACK, C_SCROLLTH, C_DISABLED, C_PROGBG;
+static int  g_themeMode = 0;        // 设置里的选择
+static bool g_darkUi    = true;     // 当前实际生效的明暗
 
 enum
 {
@@ -3159,6 +3168,92 @@ static const int CLIENT_W = 960;
 static const int CLIENT_H = 645;
 
 static int S(int v) { return MulDiv(v, g_dpi, 96); }
+
+// 系统是深色还是浅色（Windows 10/11 的「应用模式」）
+static bool SystemPrefersDark()
+{
+    HKEY k = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER,
+                      L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                      0, KEY_READ, &k) == ERROR_SUCCESS)
+    {
+        DWORD light = 1, sz = sizeof(light), type = 0;
+        if (RegQueryValueExW(k, L"AppsUseLightTheme", nullptr, &type, (LPBYTE)&light, &sz) != ERROR_SUCCESS)
+            light = 1;
+        RegCloseKey(k);
+        return light == 0;
+    }
+    return true;
+}
+
+static void ApplyThemePalette(bool dark)
+{
+    g_darkUi = dark;
+    if (dark)
+    {
+        C_BG       = RGB(20, 22, 26);
+        C_PANEL    = RGB(30, 34, 41);
+        C_PANEL2   = RGB(22, 25, 31);
+        C_BORDER   = RGB(50, 56, 67);
+        C_ACCENT   = RGB(59, 130, 246);
+        C_ACCENT_HI= RGB(96, 165, 250);
+        C_TEXT     = RGB(232, 235, 241);
+        C_SUB      = RGB(140, 148, 163);
+        C_OK       = RGB(52, 211, 153);
+        C_HOVER    = RGB(45, 51, 60);
+        C_TRACK    = RGB(58, 64, 74);
+        C_SCROLLTH = RGB(70, 76, 86);
+        C_DISABLED = RGB(37, 45, 56);
+        C_PROGBG   = RGB(127, 29, 29);
+    }
+    else
+    {
+        C_BG       = RGB(246, 247, 250);
+        C_PANEL    = RGB(255, 255, 255);
+        C_PANEL2   = RGB(240, 242, 246);
+        C_BORDER   = RGB(213, 219, 227);
+        C_ACCENT   = RGB(37, 99, 235);
+        C_ACCENT_HI= RGB(59, 130, 246);
+        C_TEXT     = RGB(23, 26, 33);
+        C_SUB      = RGB(96, 105, 120);
+        C_OK       = RGB(5, 150, 105);
+        C_HOVER    = RGB(234, 238, 244);
+        C_TRACK    = RGB(216, 221, 229);
+        C_SCROLLTH = RGB(190, 197, 208);
+        C_DISABLED = RGB(226, 230, 236);
+        C_PROGBG   = RGB(254, 226, 226);
+    }
+}
+
+// 按设置值（0 跟随系统）算出此刻该用哪套，并套上
+static void ResolveThemeFromSetting()
+{
+    bool dark = (g_themeMode == 1) || (g_themeMode == 0 && SystemPrefersDark());
+    ApplyThemePalette(dark);
+}
+
+// 换主题后：重建画刷、改窗口类背景、把所有本进程窗口重画一遍
+static BOOL CALLBACK ThemeRepaintProc(HWND h, LPARAM)
+{
+    DWORD pid = 0;
+    GetWindowThreadProcessId(h, &pid);
+    if (pid != GetCurrentProcessId())
+        return TRUE;
+    SetClassLongPtrW(h, GCLP_HBRBACKGROUND, (LONG_PTR)g_brBg);
+    InvalidateRect(h, nullptr, TRUE);
+    UpdateWindow(h);
+    return TRUE;
+}
+
+static void RepaintAllForTheme()
+{
+    // 旧刷子不删：窗口类里可能还挂着，留着比删了安全（一共就三个小对象）
+    g_brBg     = CreateSolidBrush(C_BG);
+    g_brPanel  = CreateSolidBrush(C_PANEL);
+    g_brPanel2 = CreateSolidBrush(C_PANEL2);
+    EnumWindows(ThemeRepaintProc, 0);
+}
+
 
 static void PvInvalidateBody();
 static void ShowSettings();
@@ -3345,8 +3440,8 @@ static void PaintUi(HWND hwnd)
     FillRound(dc, rComp, S(10), hotMain && !hotArrow ? C_ACCENT_HI : C_ACCENT);
     if (hotArrow)
     {
-        FillRound(dc, rArrow, S(10), RGB(37, 99, 235));
-        HBRUSH br = CreateSolidBrush(RGB(37, 99, 235));
+        FillRound(dc, rArrow, S(10), C_ACCENT);
+        HBRUSH br = CreateSolidBrush(C_ACCENT);
         HGDIOBJ oldr = SelectObject(dc, br);
         RECT mid{ rArrow.left, rArrow.top, rArrow.left + S(10), rArrow.bottom };
         FillRect(dc, &mid, br);
@@ -3386,7 +3481,7 @@ static void PaintUi(HWND hwnd)
     for (const auto& btn : btns)
     {
         bool hot = (g_hover == btn.id) && !g_busy;
-        COLORREF fill = hot ? RGB(45, 51, 60) : C_PANEL;
+        COLORREF fill = hot ? C_HOVER : C_PANEL;
         FillRound(dc, btn.r, S(10), fill);
         StrokeRound(dc, btn.r, S(10), C_BORDER, 1);
     }
@@ -3409,7 +3504,7 @@ static void PaintUi(HWND hwnd)
     DrawTextIn(dc, g_status, rStatus, g_fStatus, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
 
     RECT track{ S(44), S(414), rc.right - S(44), S(420) };
-    FillRound(dc, track, S(3), RGB(38, 43, 51));
+    FillRound(dc, track, S(3), C_TRACK);
     if (g_busy)
     {
         int totalW = track.right - track.left;
@@ -3661,7 +3756,7 @@ static void PaintFmtPanel(HDC dc)
         RECT r = FmtChipRect(i);
         bool sel = (i == g_cfg.format);
         bool hot = (i == g_fmtChip);
-        FillRound(dc, r, S(8), sel ? C_ACCENT : (hot ? RGB(45, 51, 60) : C_PANEL2));
+        FillRound(dc, r, S(8), sel ? C_ACCENT : (hot ? C_HOVER : C_PANEL2));
         if (!sel)
             StrokeRound(dc, r, S(8), hot ? C_ACCENT : C_BORDER, 1);
         DrawTextIn(dc, kFmts[i].label, r, g_fCardSub, sel ? RGB(255, 255, 255) : C_TEXT,
@@ -3683,6 +3778,15 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_ERASEBKGND:
         return 1;
+
+    // 系统主题（深/浅）变了：跟随系统的话立刻换过来
+    case WM_SETTINGCHANGE:
+        if (g_themeMode == 0 && lp && wcscmp(reinterpret_cast<const wchar_t*>(lp), L"ImmersiveColorSet") == 0)
+        {
+            ResolveThemeFromSetting();
+            RepaintAllForTheme();
+        }
+        return 0;
 
     case WM_CTLCOLORSTATIC:
     case WM_CTLCOLOREDIT:
@@ -3888,6 +3992,7 @@ enum
     SID_LANG12, SID_LANG13, SID_LANG14, SID_LANG15,
     SID_ASSOC,
     SID_UPD0, SID_UPD1, SID_CHECKUPD,
+    SID_TH0, SID_TH1, SID_TH2,
     SID_PWEDIT = 260
 };
 
@@ -3901,10 +4006,10 @@ static const wchar_t* kLangLabel[LANG_COUNT] =
 };
 
 static const int SET_W = 620;
-static const int SET_H = 902;
+static const int SET_H = 1006;
 
 // ---------------------------------------------------------------- 检查更新
-static const wchar_t* kAppVer    = L"1.9";
+static const wchar_t* kAppVer    = L"2.0";
 static const wchar_t* kReleaseUrl = L"https://github.com/XiaoChen126126/XiaoChen-Zip/releases";
 
 // "v1.9.2" / "1.9" → 数字串，方便逐段比大小
@@ -4122,7 +4227,7 @@ static void DrawSeg(HDC dc, RECT r, const wstring& text, bool selected)
 static void DrawSwitch(HDC dc, RECT r, bool on)
 {
     int radius = (r.bottom - r.top) / 2;
-    FillRound(dc, r, radius, on ? C_ACCENT : RGB(58, 64, 74));
+    FillRound(dc, r, radius, on ? C_ACCENT : C_TRACK);
     int d = (r.bottom - r.top) - S(6);
     int cy = (r.top + r.bottom) / 2 - d / 2;
     int cx = on ? (r.right - S(3) - d) : (r.left + S(3));
@@ -4168,9 +4273,13 @@ static void BuildSetZones()
     add(460, 730, 584, 766, SID_UPD1);       // 只检测正式版
     add(36, 800, 208, 836, SID_CHECKUPD);    // 立即检查更新
 
-    add(36, 848, 130, 884, SID_RESET);
-    add(356, 848, 448, 884, SID_CANCEL);
-    add(456, 848, 564, 884, SID_SAVE);
+    add(36, 878, 176, 914, SID_TH0);      // 跟随系统
+    add(184, 878, 324, 914, SID_TH1);     // 深色
+    add(332, 878, 472, 914, SID_TH2);     // 浅色
+
+    add(36, 954, 130, 990, SID_RESET);
+    add(356, 954, 448, 990, SID_CANCEL);
+    add(456, 954, 564, 990, SID_SAVE);
 }
 static int SetHitTest(POINT pt)
 {
@@ -4295,7 +4404,7 @@ static void PaintSet(HWND hwnd)
 
     {
         RECT rCheck{ S(36), S(800), S(208), S(836) };
-        FillRound(dc, rCheck, S(8), g_setHover == SID_CHECKUPD ? RGB(45, 51, 60) : C_PANEL);
+        FillRound(dc, rCheck, S(8), g_setHover == SID_CHECKUPD ? C_HOVER : C_PANEL);
         StrokeRound(dc, rCheck, S(8), C_BORDER, 1);
         DrawTextIn(dc, Tr(L"立即检查更新"), rCheck, g_fCardSub, C_TEXT,
                    DT_CENTER | DT_SINGLELINE | DT_VCENTER);
@@ -4304,15 +4413,30 @@ static void PaintSet(HWND hwnd)
                    DT_LEFT | DT_SINGLELINE | DT_VCENTER);
     }
 
-    DrawTextIn(dc, Tr(L"恢复默认"), RECT{ S(36), S(848), S(150), S(884) }, g_fCardSub,
+    // ---- 外观（深色 / 浅色 / 跟随系统）
+    FillRound(dc, RECT{ S(36), S(848), rc.right - S(36), S(850) }, 1, C_BORDER);
+    DrawTextIn(dc, Tr(L"外观"), RECT{ S(36), S(852), S(300), S(872) }, g_fLabel, C_SUB,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    DrawSeg(dc, RECT{ S(36), S(878), S(176), S(914) }, Tr(L"跟随系统"), g_cfgEdit.theme == 0);
+    DrawSeg(dc, RECT{ S(184), S(878), S(324), S(914) }, Tr(L"深色"), g_cfgEdit.theme == 1);
+    DrawSeg(dc, RECT{ S(332), S(878), S(472), S(914) }, Tr(L"浅色"), g_cfgEdit.theme == 2);
+    DrawTextIn(dc,
+               g_cfgEdit.theme == 0
+                   ? Tr(L"跟着 Windows 的「应用模式」走，系统换深色它也换")
+                   : (g_cfgEdit.theme == 1 ? Tr(L"一直用深色，白天晚上都一样")
+                                           : Tr(L"一直用浅色，白天看着更清楚")),
+               RECT{ S(36), S(920), rc.right - S(36), S(940) }, g_fCardSub, C_SUB,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+
+    DrawTextIn(dc, Tr(L"恢复默认"), RECT{ S(36), S(954), S(150), S(990) }, g_fCardSub,
                g_setHover == SID_RESET ? C_ACCENT : C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
 
-    RECT rCancel{ S(356), S(848), S(448), S(884) };
-    FillRound(dc, rCancel, S(8), g_setHover == SID_CANCEL ? RGB(45, 51, 60) : C_PANEL);
+    RECT rCancel{ S(356), S(954), S(448), S(990) };
+    FillRound(dc, rCancel, S(8), g_setHover == SID_CANCEL ? C_HOVER : C_PANEL);
     StrokeRound(dc, rCancel, S(8), C_BORDER, 1);
     DrawTextIn(dc, Tr(L"取消"), rCancel, g_fBtn, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
-    RECT rSave{ S(456), S(848), S(564), S(884) };
+    RECT rSave{ S(456), S(954), S(564), S(990) };
     FillRound(dc, rSave, S(8), g_setHover == SID_SAVE ? C_ACCENT_HI : C_ACCENT);
     DrawTextIn(dc, Tr(L"保存"), rSave, g_fBtn, RGB(255, 255, 255), DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
@@ -4354,6 +4478,14 @@ static LRESULT CALLBACK SetProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_ERASEBKGND:
         return 1;
+
+    case WM_SETTINGCHANGE:
+        if (g_themeMode == 0 && lp && wcscmp(reinterpret_cast<const wchar_t*>(lp), L"ImmersiveColorSet") == 0)
+        {
+            ResolveThemeFromSetting();
+            RepaintAllForTheme();
+        }
+        return 0;
 
     case WM_COMMAND:
         return 0;
@@ -4416,6 +4548,15 @@ static LRESULT CALLBACK SetProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         case SID_CHECKUPD:
             CheckUpdate(hwnd, g_cfgEdit.updateChannel);
             break;
+        case SID_TH0:
+        case SID_TH1:
+        case SID_TH2:
+            g_cfgEdit.theme = (hit == SID_TH0) ? 0 : (hit == SID_TH1 ? 1 : 2);
+            g_themeMode = g_cfgEdit.theme;
+            ResolveThemeFromSetting();
+            RepaintAllForTheme();
+            InvalidateRect(hwnd, nullptr, FALSE);
+            break;
         case SID_RESET:
         {
             int keepLang = g_cfg.lang;      // 恢复默认不把语言重置掉
@@ -4423,10 +4564,16 @@ static LRESULT CALLBACK SetProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             g_cfgEdit.lang = keepLang;
             g_lang = (Lang)keepLang;
             if (g_setPwEdit) SetWindowTextW(g_setPwEdit, L"");
+            g_themeMode = g_cfgEdit.theme;
+            ResolveThemeFromSetting();
+            RepaintAllForTheme();
             break;
         }
         case SID_CANCEL:
             g_lang = (Lang)g_cfg.lang;
+            g_themeMode = g_cfg.theme;
+            ResolveThemeFromSetting();
+            RepaintAllForTheme();
             InvalidateRect(g_hwnd, nullptr, FALSE);
             DestroyWindow(hwnd);
             return 0;
@@ -4444,12 +4591,9 @@ static LRESULT CALLBACK SetProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 g_password = pwb;
             }
             SaveSettings();
-            {
-                wchar_t tmp[16] = {};
-                GetPrivateProfileStringW(L"general", L"level", L"?", tmp, 16, SettingsFile().c_str());
-                Out(FmtS(Tr(L"[设置] 已保存到 %s（回读 level=%s）"),
-                         { SettingsFile(), wstring(tmp) }));
-            }
+            g_themeMode = g_cfg.theme;
+            ResolveThemeFromSetting();
+            RepaintAllForTheme();
             // 换了语言：底栏状态行和设置窗标题要跟着变，日志里已经写下的旧语言内容保持原样
             if (oldLang != g_cfg.lang)
             {
@@ -4607,7 +4751,7 @@ static void PaintSfx(HWND hwnd)
     {
         RECT b = SfxBrowseRect();
         bool hot = (g_sfxHover == 1 && g_sfxState == 0);
-        FillRound(dc, b, S(8), hot ? RGB(45, 51, 60) : C_PANEL);
+        FillRound(dc, b, S(8), hot ? C_HOVER : C_PANEL);
         StrokeRound(dc, b, S(8), hot ? C_ACCENT : C_BORDER, 1);
         DrawTextIn(dc, Tr(L"浏览…"), b, g_fBtn, g_sfxState == 0 ? C_TEXT : C_SUB,
                    DT_CENTER | DT_SINGLELINE | DT_VCENTER);
@@ -4645,19 +4789,19 @@ static void PaintSfx(HWND hwnd)
     }
     else if (g_sfxState == 3)
     {
-        FillRound(dc, bar, S(5), RGB(127, 29, 29));
+        FillRound(dc, bar, S(5), C_PROGBG);
     }
 
     {
         RECT rCancel = SfxCancelRect();
-        FillRound(dc, rCancel, S(8), g_sfxHover == 3 ? RGB(45, 51, 60) : C_PANEL);
+        FillRound(dc, rCancel, S(8), g_sfxHover == 3 ? C_HOVER : C_PANEL);
         StrokeRound(dc, rCancel, S(8), C_BORDER, 1);
         DrawTextIn(dc, (g_sfxState == 2 || g_sfxState == 3) ? Tr(L"关闭") : Tr(L"取消"),
                    rCancel, g_fBtn, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
         RECT rGo = SfxGoRect();
         bool canGo = (g_sfxState == 0);
-        FillRound(dc, rGo, S(8), canGo ? (g_sfxHover == 2 ? C_ACCENT_HI : C_ACCENT) : RGB(37, 45, 56));
+        FillRound(dc, rGo, S(8), canGo ? (g_sfxHover == 2 ? C_ACCENT_HI : C_ACCENT) : C_DISABLED);
         DrawTextIn(dc, g_sfxState == 1 ? Tr(L"解压中...") : Tr(L"开始解压"), rGo, g_fBtn,
                    canGo ? RGB(255, 255, 255) : C_SUB, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
     }
@@ -4865,6 +5009,9 @@ static int RunSfxExtract()
 
     HINSTANCE hinst = GetModuleHandleW(nullptr);
 
+    g_themeMode = g_cfg.theme;
+    ResolveThemeFromSetting();
+
     g_brBg = CreateSolidBrush(C_BG);
     g_brPanel = CreateSolidBrush(C_PANEL);
     g_brPanel2 = CreateSolidBrush(C_PANEL2);
@@ -4945,6 +5092,9 @@ static int RunGui(const wchar_t* initialPath)
     Gdiplus::GdiplusStartupInput gdipIn;
     ULONG_PTR gdipToken = 0;
     Gdiplus::GdiplusStartup(&gdipToken, &gdipIn, nullptr);
+
+    g_themeMode = g_cfg.theme;
+    ResolveThemeFromSetting();
 
     g_brBg = CreateSolidBrush(C_BG);
     g_brPanel = CreateSolidBrush(C_PANEL);
@@ -5142,7 +5292,7 @@ static void PaintAdd(HWND hwnd)
         RECT r = AddChipRect(i);
         bool sel = (i == g_addFmt);
         bool hot = (g_addHover == 100 + i);
-        FillRound(dc, r, S(8), sel ? C_ACCENT : (hot ? RGB(45, 51, 60) : C_PANEL2));
+        FillRound(dc, r, S(8), sel ? C_ACCENT : (hot ? C_HOVER : C_PANEL2));
         if (!sel)
             StrokeRound(dc, r, S(8), hot ? C_ACCENT : C_BORDER, 1);
         DrawTextIn(dc, kFmts[i].label, r, g_fCardSub, sel ? RGB(255, 255, 255) : C_TEXT,
@@ -5196,7 +5346,7 @@ static void PaintAdd(HWND hwnd)
     // ---- 按钮
     {
         RECT rCancel{ S(ADD_W - 272), S(440), S(ADD_W - 160), S(478) };
-        FillRound(dc, rCancel, S(8), g_addHover == 50 ? RGB(45, 51, 60) : C_PANEL);
+        FillRound(dc, rCancel, S(8), g_addHover == 50 ? C_HOVER : C_PANEL);
         StrokeRound(dc, rCancel, S(8), C_BORDER, 1);
         DrawTextIn(dc, Tr(L"取消"), rCancel, g_fBtn, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
@@ -5989,9 +6139,9 @@ static void DrawPvList(HDC dc)
     if ((int)g_pvNames.size() > rows)
     {
         RECT track = PvListTrack();
-        FillRound(dc, track, S(3), RGB(26, 30, 36));
+        FillRound(dc, track, S(3), C_TRACK);
         RECT th = PvThumb(track, (int)g_pvNames.size(), rows, g_pvListTop);
-        FillRound(dc, th, S(3), g_pvDrag == 1 ? C_ACCENT_HI : RGB(70, 76, 86));
+        FillRound(dc, th, S(3), g_pvDrag == 1 ? C_ACCENT_HI : C_SCROLLTH);
     }
 }
 
@@ -6034,9 +6184,9 @@ static void DrawPvText(HDC dc)
     if (maxTop > 0)
     {
         RECT track = PvTextTrack();
-        FillRound(dc, track, S(3), RGB(26, 30, 36));
+        FillRound(dc, track, S(3), C_TRACK);
         RECT th = PvThumb(track, (int)g_pvLines.size() * lineH, viewH, g_pvTextTop);
-        FillRound(dc, th, S(3), g_pvDrag == 2 ? C_ACCENT_HI : RGB(70, 76, 86));
+        FillRound(dc, th, S(3), g_pvDrag == 2 ? C_ACCENT_HI : C_SCROLLTH);
     }
 }
 
@@ -6121,7 +6271,7 @@ static void PaintPv(HWND hwnd)
     }
 
     RECT openr = PvOpenRect();
-    FillRound(dc, openr, S(8), g_pvHover == 1 ? RGB(45, 51, 60) : C_PANEL);
+    FillRound(dc, openr, S(8), g_pvHover == 1 ? C_HOVER : C_PANEL);
     StrokeRound(dc, openr, S(8), C_BORDER, 1);
     DrawTextIn(dc, Tr(L"用系统程序打开"), openr, g_fCardSub, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 

@@ -7,7 +7,7 @@
 ;       程序里还能在「设置」里切换全部 15 种界面语言（含越南语、印尼语）。
 
 #define AppName "XiaoChen Zip"
-#define AppVersion "1.9"
+#define AppVersion "2.0"
 #define AppPublisher "XiaoChen"
 #define AppExeName "XiaoChen Zip.exe"
 
@@ -17,7 +17,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
-VersionInfoVersion=1.7.0.0
+VersionInfoVersion=2.0.0.0
 VersionInfoDescription={#AppName} 安装程序
 VersionInfoProductName={#AppName}
 DefaultDirName={autopf}\{#AppName}

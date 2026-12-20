@@ -18,6 +18,7 @@
 #include <dwmapi.h>
 #include <gdiplus.h>
 #include <bcrypt.h>
+#include <winhttp.h>
 #include <string>
 #include <vector>
 #include <filesystem>
@@ -39,6 +40,7 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "bcrypt.lib")
+#pragma comment(lib, "winhttp.lib")
 
 namespace fs = std::filesystem;
 using std::wstring;
@@ -128,6 +130,23 @@ static const TrRow kTr[] =
     { L"解压失败", L"解壓失敗", L"Extraction failed", L"展開に失敗しました" },
     { L"这个文件夹建不出来，换一个吧。", L"這個資料夾建不出來，換一個吧。", L"Cannot create that folder — try another one.", L"そのフォルダーを作成できません。別の場所を選んでください。" },
     { L"这个格式固定生成在源文件旁边，不用选位置", L"這個格式固定產生在來源檔案旁邊，不用選位置", L"This format is always saved next to the source file", L"この形式は元ファイルと同じ場所に保存されます" },
+
+    // ---- 检查更新
+    { L"检查更新", L"檢查更新", L"Check for updates", L"アップデートを確認" },
+    { L"更新通道", L"更新通道", L"Update channel", L"更新チャンネル" },
+    { L"内测版 + 正式版", L"內測版 + 正式版", L"Beta + stable", L"ベータ版＋正式版" },
+    { L"只检测正式版", L"只檢測正式版", L"Stable only", L"正式版のみ" },
+    { L"内测版和正式版都检查，能最早拿到新功能（可能不太稳）", L"內測版和正式版都檢查，能最早拿到新功能（可能不太穩）", L"Check both beta and stable builds: newest features first, slightly riskier", L"ベータ版と正式版の両方を確認。新機能をいち早く入手できます（やや不安定）" },
+    { L"只检查正式版，稳定优先", L"只檢查正式版，穩定優先", L"Check stable builds only: stability first", L"正式版のみ確認。安定性を優先します" },
+    { L"立即检查更新", L"立即檢查更新", L"Check now", L"今すぐ確認" },
+    { L"当前版本 v%s", L"目前版本 v%s", L"Current version v%s", L"現在のバージョン v%s" },
+    { L"检查更新失败：%s", L"檢查更新失敗：%s", L"Update check failed: %s", L"アップデート確認に失敗しました: %s" },
+    { L"仓库里还没有发布任何版本。", L"儲存庫裡還沒有發布任何版本。", L"No release has been published yet.", L"まだリリースが公開されていません。" },
+    { L"这个通道里还没有可用的版本。", L"這個通道裡還沒有可用的版本。", L"No release in this channel yet.", L"このチャンネルには利用できる版がありません。" },
+    { L"已经是最新版本 (v%s)。", L"已經是最新版本 (v%s)。", L"You are on the latest version (v%s).", L"最新バージョンです (v%s)。" },
+    { L"内测版", L"內測版", L"beta", L"ベータ版" },
+    { L"正式版", L"正式版", L"stable release", L"正式版" },
+    { L"发现新%s %s，当前是 v%s。\n\n现在打开发布页吗？", L"發現新%s %s，目前是 v%s。\n\n現在開啟發佈頁嗎？", L"New %s %s found (you have v%s).\n\nOpen the release page now?", L"新しい%s %s があります（現在 v%s）。\n\nリリースページを開きますか？" },
 
     // ---- 文件对话框
     { L"压缩包", L"壓縮包", L"Archives", L"アーカイブ" },
@@ -1187,6 +1206,7 @@ struct AppSettings
     bool    openAfter = true;   // 完成后自动打开结果位置
     int     format = 0;         // 默认压缩格式（kFmts 下标，0 是 ZIP）
     int     lang = 0;           // 界面语言（Lang 枚举）
+    int     updateChannel = 0;  // 0 内测版+正式版都检查  1 只检查正式版
 };
 
 static AppSettings g_cfg;
@@ -1283,6 +1303,8 @@ static void LoadSettings()
     g_cfg.outMode = (int)GetPrivateProfileIntW(L"general", L"outMode", 0, file.c_str());
     g_cfg.openAfter = GetPrivateProfileIntW(L"general", L"openAfter", 1, file.c_str()) != 0;
     g_cfg.format = (int)GetPrivateProfileIntW(L"general", L"format", 0, file.c_str());
+    g_cfg.updateChannel = (int)GetPrivateProfileIntW(L"general", L"updateChannel", 0, file.c_str());
+    if (g_cfg.updateChannel != 1) g_cfg.updateChannel = 0;
 
     wchar_t buf[MAX_PATH * 2] = {};
     GetPrivateProfileStringW(L"general", L"outDir", L"", buf, MAX_PATH * 2, file.c_str());
@@ -1334,6 +1356,7 @@ static void SaveSettings()
     WritePrivateProfileStringW(L"general", L"openAfter", g_cfg.openAfter ? L"1" : L"0", file.c_str());
     WritePrivateProfileStringW(L"general", L"format", std::to_wstring(g_cfg.format).c_str(), file.c_str());
     WritePrivateProfileStringW(L"general", L"lang", std::to_wstring(g_cfg.lang).c_str(), file.c_str());
+    WritePrivateProfileStringW(L"general", L"updateChannel", std::to_wstring(g_cfg.updateChannel).c_str(), file.c_str());
 }
 
 // 打开某个文件或文件夹所在的资源管理器位置
@@ -3864,6 +3887,7 @@ enum
     SID_LANG8, SID_LANG9, SID_LANG10, SID_LANG11,
     SID_LANG12, SID_LANG13, SID_LANG14, SID_LANG15,
     SID_ASSOC,
+    SID_UPD0, SID_UPD1, SID_CHECKUPD,
     SID_PWEDIT = 260
 };
 
@@ -3877,7 +3901,207 @@ static const wchar_t* kLangLabel[LANG_COUNT] =
 };
 
 static const int SET_W = 620;
-static const int SET_H = 752;
+static const int SET_H = 902;
+
+// ---------------------------------------------------------------- 检查更新
+static const wchar_t* kAppVer    = L"1.9";
+static const wchar_t* kReleaseUrl = L"https://github.com/XiaoChen126126/XiaoChen-Zip/releases";
+
+// "v1.9.2" / "1.9" → 数字串，方便逐段比大小
+static void VerParts(const wstring& s, int out[4])
+{
+    out[0] = out[1] = out[2] = out[3] = 0;
+    int idx = 0, cur = 0;
+    bool has = false;
+    for (wchar_t ch : s)
+    {
+        if (ch >= L'0' && ch <= L'9')
+        {
+            cur = cur * 10 + (ch - L'0');
+            has = true;
+            if (cur > 9999) cur = 9999;
+        }
+        else if (has)
+        {
+            if (idx < 4) out[idx] = cur;
+            ++idx;
+            cur = 0;
+            has = false;
+            if (idx >= 4) break;
+        }
+    }
+    if (has && idx < 4) out[idx] = cur;
+}
+
+static bool VerGreater(const wstring& a, const wstring& b)
+{
+    int pa[4], pb[4];
+    VerParts(a, pa);
+    VerParts(b, pb);
+    for (int i = 0; i < 4; ++i)
+        if (pa[i] != pb[i])
+            return pa[i] > pb[i];
+    return false;
+}
+
+// 走 WinHTTP 取 https://api.github.com 的 JSON（只有这一处联网）
+static bool HttpGetApi(const wstring& path, std::string& out, wstring& err)
+{
+    out.clear();
+    wstring ua = FmtS(L"XiaoChen-Zip/%s", { wstring(kAppVer) });
+    HINTERNET ses = WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!ses) { err = L"初始化网络失败"; return false; }
+    WinHttpSetTimeouts(ses, 6000, 6000, 9000, 9000);
+
+    HINTERNET con = WinHttpConnect(ses, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
+    if (!con) { WinHttpCloseHandle(ses); err = L"连不上 api.github.com"; return false; }
+
+    HINTERNET req = WinHttpOpenRequest(con, L"GET", path.c_str(), nullptr,
+                                       WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+                                       WINHTTP_FLAG_SECURE);
+    if (!req)
+    {
+        WinHttpCloseHandle(con); WinHttpCloseHandle(ses);
+        err = L"建不起请求";
+        return false;
+    }
+    WinHttpAddRequestHeaders(req, L"User-Agent: XiaoChen-Zip\r\nAccept: application/vnd.github+json\r\n",
+                             (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD);
+
+    bool ok = false;
+    if (WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
+        && WinHttpReceiveResponse(req, nullptr))
+    {
+        DWORD code = 0, n = sizeof(code);
+        WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                            WINHTTP_HEADER_NAME_BY_INDEX, &code, &n, WINHTTP_NO_HEADER_INDEX);
+        if (code == 200)
+        {
+            ok = true;
+            for (;;)
+            {
+                DWORD got = 0;
+                if (!WinHttpQueryDataAvailable(req, &got) || got == 0) break;
+                std::string buf(got, '\0');
+                DWORD read = 0;
+                if (!WinHttpReadData(req, &buf[0], got, &read) || read == 0) break;
+                buf.resize(read);
+                out += buf;
+                if (out.size() > (1u << 20)) break;   // 1 MB 足够
+            }
+        }
+        else
+        {
+            err = FmtS(L"服务器回了 HTTP %s", { std::to_wstring(code) });
+        }
+    }
+    else
+    {
+        err = L"请求没发出去，可能是网络或代理的问题";
+    }
+
+    WinHttpCloseHandle(req);
+    WinHttpCloseHandle(con);
+    WinHttpCloseHandle(ses);
+    return ok;
+}
+
+struct RelItem
+{
+    wstring tag;
+    bool    pre = false;
+    bool    draft = false;
+};
+
+// 极简扫描：GitHub releases 的每个对象里取 tag_name，以及附近的 draft / prerelease
+static void ParseReleases(const std::string& js, vector<RelItem>& out)
+{
+    size_t p = 0;
+    while ((p = js.find("\"tag_name\"", p)) != std::string::npos)
+    {
+        size_t q = js.find('"', p + 10);
+        if (q == std::string::npos) break;
+        size_t e = js.find('"', q + 1);
+        if (e == std::string::npos) break;
+        std::string tag = js.substr(q + 1, e - q - 1);
+
+        size_t windowEnd = (std::min)(js.size(), e + 1500);
+        std::string tail = js.substr(e, windowEnd - e);
+
+        RelItem it;
+        it.tag = wstring(tag.begin(), tag.end());
+        it.pre = tail.find("\"prerelease\":true") != std::string::npos;
+        it.draft = tail.find("\"draft\":true") != std::string::npos;
+        out.push_back(it);
+        p = e;
+    }
+}
+
+// 按通道挑出「够得着的最新版」；找不到返回空串
+static wstring PickLatestRelease(const vector<RelItem>& list, int channel, bool& pickedIsPre)
+{
+    wstring best;
+    pickedIsPre = false;
+    for (const auto& r : list)
+    {
+        if (r.draft) continue;
+        if (channel == 1 && r.pre) continue;   // 只检查正式版
+        if (best.empty() || VerGreater(r.tag, best))
+        {
+            best = r.tag;
+            pickedIsPre = r.pre;
+        }
+    }
+    return best;
+}
+
+static void CheckUpdate(HWND owner, int channel)
+{
+    wstring path = L"/repos/XiaoChen126126/XiaoChen-Zip/releases?per_page=30";
+    std::string js;
+    wstring err;
+    if (!HttpGetApi(path, js, err))
+    {
+        MessageBoxW(owner, FmtS(Tr(L"检查更新失败：%s"), { err }).c_str(),
+                    L"XiaoChen Zip", MB_ICONWARNING | MB_OK);
+        return;
+    }
+
+    vector<RelItem> list;
+    ParseReleases(js, list);
+    if (list.empty())
+    {
+        MessageBoxW(owner, Tr(L"仓库里还没有发布任何版本。"), L"XiaoChen Zip", MB_ICONINFORMATION | MB_OK);
+        return;
+    }
+
+    bool isPre = false;
+    wstring latest = PickLatestRelease(list, channel, isPre);
+    if (latest.empty())
+    {
+        MessageBoxW(owner, Tr(L"这个通道里还没有可用的版本。"), L"XiaoChen Zip", MB_ICONINFORMATION | MB_OK);
+        return;
+    }
+
+    wstring tipTag = latest;
+    if (tipTag.empty() || tipTag[0] == L'v' || tipTag[0] == L'V')
+        tipTag = tipTag.substr(1);
+
+    if (!VerGreater(tipTag, kAppVer))
+    {
+        MessageBoxW(owner,
+                    FmtS(Tr(L"已经是最新版本 (v%s)。"), { wstring(kAppVer) }).c_str(),
+                    L"XiaoChen Zip", MB_ICONINFORMATION | MB_OK);
+        return;
+    }
+
+    wstring verb = isPre ? Tr(L"内测版") : Tr(L"正式版");
+    wstring msg = FmtS(Tr(L"发现新%s %s，当前是 v%s。\n\n现在打开发布页吗？"),
+                       { verb, latest, wstring(kAppVer) });
+    if (MessageBoxW(owner, msg.c_str(), L"XiaoChen Zip", MB_ICONQUESTION | MB_YESNO) == IDYES)
+        ShellExecuteW(nullptr, L"open", kReleaseUrl, nullptr, nullptr, SW_SHOWNORMAL);
+}
 
 static HWND g_setWnd = nullptr;
 static HWND g_setPwEdit = nullptr;
@@ -3939,9 +4163,14 @@ static void BuildSetZones()
 
     add(508, 630, 568, 656, SID_ASSOC);
 
-    add(36, 698, 130, 734, SID_RESET);
-    add(356, 698, 448, 734, SID_CANCEL);
-    add(456, 698, 564, 734, SID_SAVE);
+    // ---- 检查更新
+    add(300, 730, 452, 766, SID_UPD0);       // 内测版 + 正式版
+    add(460, 730, 584, 766, SID_UPD1);       // 只检测正式版
+    add(36, 800, 208, 836, SID_CHECKUPD);    // 立即检查更新
+
+    add(36, 848, 130, 884, SID_RESET);
+    add(356, 848, 448, 884, SID_CANCEL);
+    add(456, 848, 564, 884, SID_SAVE);
 }
 static int SetHitTest(POINT pt)
 {
@@ -4048,15 +4277,42 @@ static void PaintSet(HWND hwnd)
                    DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
     }
 
-    DrawTextIn(dc, Tr(L"恢复默认"), RECT{ S(36), S(698), S(150), S(734) }, g_fCardSub,
+    // ---- 检查更新
+    FillRound(dc, RECT{ S(36), S(700), rc.right - S(36), S(702) }, 1, C_BORDER);
+    DrawTextIn(dc, Tr(L"检查更新"), RECT{ S(36), S(704), S(300), S(722) }, g_fLabel, C_SUB,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, Tr(L"更新通道"), RECT{ S(36), S(730), S(292), S(766) }, g_fLabel, C_TEXT,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    DrawSeg(dc, RECT{ S(300), S(730), S(452), S(766) }, Tr(L"内测版 + 正式版"), g_cfgEdit.updateChannel == 0);
+    DrawSeg(dc, RECT{ S(460), S(730), S(584), S(766) }, Tr(L"只检测正式版"), g_cfgEdit.updateChannel == 1);
+
+    DrawTextIn(dc,
+               g_cfgEdit.updateChannel == 0
+                   ? Tr(L"内测版和正式版都检查，能最早拿到新功能（可能不太稳）")
+                   : Tr(L"只检查正式版，稳定优先"),
+               RECT{ S(36), S(772), rc.right - S(36), S(792) }, g_fCardSub, C_SUB,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+
+    {
+        RECT rCheck{ S(36), S(800), S(208), S(836) };
+        FillRound(dc, rCheck, S(8), g_setHover == SID_CHECKUPD ? RGB(45, 51, 60) : C_PANEL);
+        StrokeRound(dc, rCheck, S(8), C_BORDER, 1);
+        DrawTextIn(dc, Tr(L"立即检查更新"), rCheck, g_fCardSub, C_TEXT,
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+        DrawTextIn(dc, FmtS(Tr(L"当前版本 v%s"), { wstring(kAppVer) }),
+                   RECT{ S(220), S(800), rc.right - S(36), S(836) }, g_fCardSub, C_SUB,
+                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    }
+
+    DrawTextIn(dc, Tr(L"恢复默认"), RECT{ S(36), S(848), S(150), S(884) }, g_fCardSub,
                g_setHover == SID_RESET ? C_ACCENT : C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
 
-    RECT rCancel{ S(356), S(698), S(448), S(734) };
+    RECT rCancel{ S(356), S(848), S(448), S(884) };
     FillRound(dc, rCancel, S(8), g_setHover == SID_CANCEL ? RGB(45, 51, 60) : C_PANEL);
     StrokeRound(dc, rCancel, S(8), C_BORDER, 1);
     DrawTextIn(dc, Tr(L"取消"), rCancel, g_fBtn, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
-    RECT rSave{ S(456), S(698), S(564), S(734) };
+    RECT rSave{ S(456), S(848), S(564), S(884) };
     FillRound(dc, rSave, S(8), g_setHover == SID_SAVE ? C_ACCENT_HI : C_ACCENT);
     DrawTextIn(dc, Tr(L"保存"), rSave, g_fBtn, RGB(255, 255, 255), DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
@@ -4149,6 +4405,11 @@ static LRESULT CALLBACK SetProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         case SID_CHANGE: ChooseOutDir(hwnd); break;
         case SID_AUTOOPEN: g_cfgEdit.openAfter = !g_cfgEdit.openAfter; break;
         case SID_ASSOC: ApplyAssoc(!AssocRegistered()); break;
+        case SID_UPD0: g_cfgEdit.updateChannel = 0; break;
+        case SID_UPD1: g_cfgEdit.updateChannel = 1; break;
+        case SID_CHECKUPD:
+            CheckUpdate(hwnd, g_cfgEdit.updateChannel);
+            break;
         case SID_RESET:
         {
             int keepLang = g_cfg.lang;      // 恢复默认不把语言重置掉

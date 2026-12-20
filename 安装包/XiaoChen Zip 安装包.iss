@@ -1,4 +1,4 @@
-; XiaoChen Zip 安装包脚本（Inno Setup 6）
+﻿; XiaoChen Zip 安装包脚本（Inno Setup 6）
 ; 编译：ISCC.exe "XiaoChen Zip 安装包.iss"
 ; v1.7：压缩强度多了「快」档（默认），新增 8 种可写格式（7Z 快 / CPIO.GZ / JAR / CBZ / ISO / XAR / WARC / EXE），
 ;       「EXE」直接生成双击即解压的自解压程序，解压时显示平均速度；
@@ -7,7 +7,7 @@
 ;       程序里还能在「设置」里切换全部 15 种界面语言（含越南语、印尼语）。
 
 #define AppName "XiaoChen Zip"
-#define AppVersion "1.8"
+#define AppVersion "1.9"
 #define AppPublisher "XiaoChen"
 #define AppExeName "XiaoChen Zip.exe"
 

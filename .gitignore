@@ -31,3 +31,8 @@ Uninst/*.user
 Uninst/uninst.exe
 Uninst/uninst.ilk
 Uninst/uninst.pdb
+
+# 构建开关与安装载荷：由 build.ps1 现生成，不进版本库
+# 有这个空文件 = 编安装器版；没有 = 编普通程序（默认）
+XiaoChen Zip/setup.build
+安装包/payload.exe

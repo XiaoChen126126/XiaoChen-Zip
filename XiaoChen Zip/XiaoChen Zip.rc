@@ -11,6 +11,9 @@
 #ifdef XZ_SETUP
 // 安装时释放的卸载程序（独立小 exe，放在安装目录里，双击就能卸）
 3 RCDATA "..\\Uninst\\x64\\Release\\uninst.exe"
+
+// 安装时释放的程序本体（独立的绿色版，图标是正常箱子，已签名）
+4 RCDATA "..\\安装包\\payload.exe"
 #endif
 
 1 VERSIONINFO

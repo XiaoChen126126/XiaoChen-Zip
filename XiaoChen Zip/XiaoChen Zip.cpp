@@ -7279,9 +7279,14 @@ static int RunUninstall(bool quiet)
     if (!quiet)
         MessageBoxW(nullptr, Tr(L"卸载完成。"), L"XiaoChen Zip", MB_ICONINFORMATION | MB_OK);
 
-    // 6) 让 cmd 等一秒，把这支 exe 和空目录删掉
-    wstring cmd = L"/c ping -n 2 127.0.0.1 >nul & del /f /q \"" + self + L"\" & rmdir \"" + dir.wstring() + L"\" 2>nul";
-    ShellExecuteW(nullptr, L"open", L"cmd.exe", cmd.c_str(), nullptr, SW_HIDE);
+    // 6) 让 cmd 等一秒，把这支 exe 和空目录删掉。
+    //    注意必须先 cd 到 Windows 目录：双击卸载时进程的工作目录就是安装目录，
+    //    cmd 继承过去就把自己要删的目录占住了，rmdir 一定失败，留下一个空文件夹。
+    wchar_t winDir[MAX_PATH] = {};
+    if (!GetWindowsDirectoryW(winDir, MAX_PATH)) wcscpy_s(winDir, L"C:\\Windows");
+    wstring cmd = L"/c cd /d \"" + wstring(winDir) + L"\" & ping -n 3 127.0.0.1 >nul & del /f /q \"" +
+                  self + L"\" & rmdir /s /q \"" + dir.wstring() + L"\"";
+    ShellExecuteW(nullptr, L"open", L"cmd.exe", cmd.c_str(), winDir, SW_HIDE);
     return 0;
 }
 
@@ -7384,6 +7389,33 @@ static bool WriteReadme(const fs::path& dir)
     return ok && wrote == sz;
 }
 
+// 把编进资源里的「程序本体」写到安装目录。
+// 这份本体是独立编出来的绿色版（已签名、正常箱子图标），不是安装器自己，
+// 所以装完之后双击它看到的是程序，而不是又一个安装包。
+static bool WritePayload(const fs::path& dir)
+{
+    HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(4), RT_RCDATA);
+    if (!r) return false;
+    HGLOBAL g = LoadResource(nullptr, r);
+    DWORD sz = SizeofResource(nullptr, r);
+    const void* p = g ? LockResource(g) : nullptr;
+    if (!p || sz < 1024) return false;      // 明显不对，别往盘上写半截文件
+
+    fs::path out = dir / L"XiaoChen Zip.exe";
+    HANDLE h = CreateFileW(out.c_str(), GENERIC_WRITE, 0, nullptr,
+                           CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD wrote = 0;
+    BOOL ok = WriteFile(h, p, sz, &wrote, nullptr);
+    CloseHandle(h);
+    if (!(ok && wrote == sz))
+    {
+        DeleteFileW(out.c_str());
+        return false;
+    }
+    return true;
+}
+
 // 把编进资源里的「卸载程序」写出来。
 // 这个 uninst.exe 是单独的工程（..\Uninst）编出来的，只有一百来 KB，
 // 干的事就是问一句「真要卸吗」，然后把清理交给主程序的 -uninstall。
@@ -7443,7 +7475,13 @@ static wstring DoInstall(const wstring& dirIn)
 
     wstring self = ExePath();
     fs::path target = dir / L"XiaoChen Zip.exe";
-    if (_wcsicmp(self.c_str(), target.c_str()) != 0)
+
+    // 优先释放安装包里那份「干净的程序本体」（绿色版，已签名）：
+    // 它的图标是正常的单箱子，装到目录里才像程序；
+    // 而安装包自己（也就是现在这个进程）图标是「箱子里套箱子」，专门用来区分。
+    // 老构建里没有这份资源时，退回到「复制自己」。
+    bool placed = WritePayload(dir);
+    if (!placed && _wcsicmp(self.c_str(), target.c_str()) != 0)
     {
         if (!CopyFileW(self.c_str(), target.c_str(), FALSE))
             return FmtS(Tr(L"复制程序失败（错误码 %s），换个文件夹试试"),

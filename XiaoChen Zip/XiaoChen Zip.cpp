@@ -1591,6 +1591,9 @@ static wstring FmtCreateArgs(int fmtIndex, int level, bool& storeHonoured)
 }
 
 // 按扩展名猜格式名，只用于日志/状态栏里显示
+static wstring GuessFormatName(const fs::path& p);
+static wstring SniffFormatName(const fs::path& p);   // 定义在按内容识别那一节
+
 static wstring GuessFormatName(const fs::path& p)
 {
     wstring name = p.filename().wstring();
@@ -1634,7 +1637,10 @@ static wstring GuessFormatName(const fs::path& p)
     if (ends(L".bz2"))      return L"BZ2";
     if (ends(L".xz"))       return L"XZ";
     if (ends(L".exe"))      return Tr(L"自解压 EXE");
-    return Tr(L"未知");
+
+    // 扩展名不认识（比如有人把 .7z 改成 .1）：读文件头认一下真实格式再显示
+    wstring sniffed = SniffFormatName(p);
+    return sniffed.empty() ? Tr(L"未知") : sniffed;
 }
 
 // 去掉压缩包的扩展名，用来给解压目录 / 修复包起名
@@ -2652,6 +2658,15 @@ static const wchar_t* KindFormatArg(ZipKind k)
     case ZK_CAB: return L"--format cab";
     default:     return nullptr;
     }
+}
+
+// 给界面用：认出真实格式就回它的名字，认不出回空串
+static wstring SniffFormatName(const fs::path& p)
+{
+    ZipKind k = SniffKind(p);
+    if (k == ZK_UNKNOWN && LooksIso(p)) k = ZK_ISO;
+    if (k == ZK_UNKNOWN) return wstring();
+    return wstring(KindName(k));
 }
 
 static int Extract(const fs::path& zip, fs::path dest, bool uniqueDest = true)

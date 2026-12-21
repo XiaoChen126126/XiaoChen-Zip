@@ -47,6 +47,12 @@ using std::wstring;
 using std::vector;
 using u64 = unsigned long long;
 
+// 源码目录里放一个 setup.build 空文件再编，就得到「安装包」版本；
+// 删掉它编出来的是普通程序（绿色版）。同一个 cpp，两份产物。
+#if __has_include("setup.build")
+#  define XZ_SETUP 1
+#endif
+
 // ---------------------------------------------------------------- 多语言
 //
 // 界面上的中文文案都以原文作为 key，运行时按当前语言查表换成对应文字。
@@ -109,6 +115,7 @@ static const TrRow kTr[] =
     { L"压缩包放到哪个文件夹", L"壓縮包放到哪個資料夾", L"Which folder for the archive?", L"アーカイブの保存先フォルダ" },
     { L"＋ 添加文件", L"＋ 加入檔案", L"＋ Add files", L"＋ ファイルを追加" },
     { L"＋ 添加文件夹", L"＋ 加入資料夾", L"＋ Add folder", L"＋ フォルダを追加" },
+    { L"＋ 多选文件", L"＋ 多選檔案", L"＋ Multi-select", L"＋ 複数選択" },
     { L"已选择 %s 个项目", L"已選擇 %s 個項目", L"%s items selected", L"%s 個を選択中" },
     { L"已选择 %s 个项目，点「压缩」一起打包", L"已選擇 %s 個項目，點「壓縮」一起打包", L"%s items selected — press Compress to pack them", L"%s 個を選択中。「圧縮」でまとめます" },
     { L"会一起打进同一个压缩包，格式和密码在点「压缩」后选", L"會一起打進同一個壓縮包，格式和密碼在點「壓縮」後選", L"They will go into one archive — format and password are set after clicking Compress", L"1 つのアーカイブにまとめます。形式とパスワードは「圧縮」で設定します" },
@@ -147,6 +154,21 @@ static const TrRow kTr[] =
     { L"内测版", L"內測版", L"beta", L"ベータ版" },
     { L"正式版", L"正式版", L"stable release", L"正式版" },
     { L"发现新%s %s，当前是 v%s。\n\n现在打开发布页吗？", L"發現新%s %s，目前是 v%s。\n\n現在開啟發佈頁嗎？", L"New %s %s found (you have v%s).\n\nOpen the release page now?", L"新しい%s %s があります（現在 v%s）。\n\nリリースページを開きますか？" },
+
+    // ---- 静默更新
+    { L"发现新版本 v%s（当前 v%s）。\n\n现在自动更新吗？程序会自己关一下，下好替换掉、再自动打开，不用你下一步下一步地点。",
+      L"發現新版本 v%s（目前 v%s）。\n\n現在自動更新嗎？程式會自己關一下，下載好替換掉、再自動開啟，不用一步步點。",
+      L"Version v%s is available (you have v%s).\n\nUpdate automatically now? The app closes briefly, replaces itself, then reopens on its own.",
+      L"新しいバージョン v%s があります（現在 v%s）。\n\n今すぐ自動更新しますか？アプリが一度閉じ、置き換えて自動で再起動します。" },
+    { L"正在下载更新包…", L"正在下載更新套件…", L"Downloading the update...", L"アップデートをダウンロード中…" },
+    { L"更新包下载失败：%s", L"更新套件下載失敗：%s", L"Update download failed: %s", L"アップデートのダウンロードに失敗しました: %s" },
+    { L"下载好了，程序马上重启完成更新。", L"下載完成，程式馬上重新啟動完成更新。", L"Downloaded. The app will restart now to finish updating.", L"ダウンロード完了。まもなく再起動して更新を完了します。" },
+    { L"更新已经就绪，但替换程序失败：%s", L"更新已就緒，但替換程式失敗：%s", L"Update is ready but replacing the program failed: %s", L"更新の準備はできましたが、置き換えに失敗しました: %s" },
+    { L"这个版本没有可下载的安装包。", L"這個版本沒有可下載的安裝套件。", L"No downloadable package for this version.", L"このバージョンにはダウンロードできるパッケージがありません。" },
+
+    // ---- 按内容识别格式
+    { L"直接解没成，看文件内容它其实是 %s 格式，换个方式再试一次...", L"直接解沒成，看檔案內容它其實是 %s 格式，換個方式再試一次...", L"Direct extraction failed — the file content is actually %s, retrying that way...", L"そのままでは展開できませんでした。中身は %s 形式です。方法を変えて再試行します…" },
+    { L"按真实格式解开了（这个包的扩展名和内容对不上）", L"按真實格式解開了（這個壓縮檔的副檔名和內容對不上）", L"Extracted using its real format (the file extension did not match its content)", L"実際の形式で展開しました（拡張子と中身が一致していません）" },
 
     // ---- 外观（深色 / 浅色）
     { L"外观", L"外觀", L"Appearance", L"外観" },
@@ -2551,6 +2573,87 @@ static int Compress(const fs::path& src, fs::path out, bool autoUnique)
     return CompressMany(vector<fs::path>{ src }, out, autoUnique);
 }
 
+// ---------------------------------------------------------------- 按内容识别真实格式
+// 现实里常有：把 .7z 改成 .zip、把 .iso 改名成 .rar，光看扩展名就被骗了。
+// 这里读文件头认一下它到底是什么，解压失败时按真实格式再试一次。
+
+enum ZipKind { ZK_UNKNOWN, ZK_ZIP, ZK_7Z, ZK_RAR, ZK_GZ, ZK_BZ2, ZK_XZ, ZK_ZST,
+               ZK_TAR, ZK_ISO, ZK_CAB, ZK_LZMA, ZK_PE, ZK_AR };
+
+static ZipKind SniffKind(const fs::path& p)
+{
+    std::ifstream f(p, std::ios::binary);
+    if (!f) return ZK_UNKNOWN;
+    unsigned char b[512] = {};
+    f.read((char*)b, sizeof(b));
+    size_t n = (size_t)f.gcount();
+    if (n < 4) return ZK_UNKNOWN;
+
+    auto at = [&](size_t off, const char* sig, size_t len) {
+        return n >= off + len && memcmp(b + off, sig, len) == 0;
+    };
+
+    if (at(0, "PK\x03\x04", 4) || at(0, "PK\x05\x06", 4) || at(0, "PK\x07\x08", 4)) return ZK_ZIP;
+    if (at(0, "7z\xBC\xAF\x27\x1C", 6)) return ZK_7Z;
+    if (at(0, "Rar!\x1A\x07", 6)) return ZK_RAR;
+    if (at(0, "\x1F\x8B", 2)) return ZK_GZ;
+    if (at(0, "BZh", 3)) return ZK_BZ2;
+    if (at(0, "\xFD" "7zXZ\x00", 6)) return ZK_XZ;
+    if (at(0, "\x28\xB5\x2F\xFD", 4)) return ZK_ZST;
+    if (at(0, "MSCF", 4)) return ZK_CAB;
+    if (at(0, "!<arch>", 7)) return ZK_AR;
+    if (at(0, "\x5D\x00\x00", 3)) return ZK_LZMA;
+    if (at(257, "ustar", 5)) return ZK_TAR;
+    if (at(0, "MZ", 2)) return ZK_PE;       // 多半是自解压 exe
+    return ZK_UNKNOWN;
+}
+
+static bool LooksIso(const fs::path& p)
+{
+    std::ifstream f(p, std::ios::binary);
+    if (!f) return false;
+    f.seekg(0x8001);
+    char sig[5] = {};
+    f.read(sig, 5);
+    return f.gcount() == 5 && memcmp(sig, "CD001", 5) == 0;
+}
+
+static const wchar_t* KindName(ZipKind k)
+{
+    switch (k)
+    {
+    case ZK_ZIP:  return L"ZIP";
+    case ZK_7Z:   return L"7Z";
+    case ZK_RAR:  return L"RAR";
+    case ZK_GZ:   return L"GZ";
+    case ZK_BZ2:  return L"BZ2";
+    case ZK_XZ:   return L"XZ";
+    case ZK_ZST:  return L"ZST";
+    case ZK_TAR:  return L"TAR";
+    case ZK_ISO:  return L"ISO";
+    case ZK_CAB:  return L"CAB";
+    case ZK_LZMA: return L"LZMA";
+    case ZK_PE:   return L"EXE";
+    case ZK_AR:   return L"DEB";
+    default:      return L"";
+    }
+}
+
+// libarchive 自己认得大多数格式，只有这几种「改过名」的时候需要明确告诉它
+static const wchar_t* KindFormatArg(ZipKind k)
+{
+    switch (k)
+    {
+    case ZK_ZIP: return L"--format zip";
+    case ZK_7Z:  return L"--format 7zip";
+    case ZK_RAR: return L"--format rar";
+    case ZK_TAR: return L"--format pax";
+    case ZK_ISO: return L"--format iso9660";
+    case ZK_CAB: return L"--format cab";
+    default:     return nullptr;
+    }
+}
+
 static int Extract(const fs::path& zip, fs::path dest, bool uniqueDest = true)
 {
     std::error_code ec;
@@ -2584,9 +2687,11 @@ static int Extract(const fs::path& zip, fs::path dest, bool uniqueDest = true)
 
     auto begin = std::chrono::steady_clock::now();
 
-    auto runExtract = [&](wstring& outText) -> int
+    auto runExtract = [&](wstring& outText, const wstring& extraArgs) -> int
     {
         wstring cmd = Quote(tar) + L" -x -f " + Quote(zip.wstring()) + L" -C " + Quote(dest.wstring());
+        if (!extraArgs.empty())
+            cmd += L" " + extraArgs;
         if (!g_password.empty())
             cmd += L" --passphrase " + Quote(g_password);
         int c = -999;
@@ -2598,7 +2703,7 @@ static int Extract(const fs::path& zip, fs::path dest, bool uniqueDest = true)
 
     int code = -1;
     wstring output;
-    code = runExtract(output);
+    code = runExtract(output, L"");
     if (code == -1000)
     {
         Line(Tr(L"启动解压引擎失败。"));
@@ -2621,7 +2726,35 @@ static int Extract(const fs::path& zip, fs::path dest, bool uniqueDest = true)
             break;
         }
         Line(tries == 1 ? Tr(L"用输入的密码重试解压...") : Tr(L"密码可能不对，再试一次..."));
-        code = runExtract(output);
+        code = runExtract(output, L"");
+    }
+
+    // 还是不行？先别急着说「打不开」——读一下文件头，看它真实是什么格式。
+    // 扩展名是可以随便改的，内容改不了。
+    if (code != 0)
+    {
+        ZipKind kind = SniffKind(zip);
+        if (kind == ZK_UNKNOWN && LooksIso(zip)) kind = ZK_ISO;
+        const wchar_t* fmt = KindFormatArg(kind);
+        if (fmt && *fmt)
+        {
+            const wchar_t* nm = KindName(kind);
+            Line(FmtS(Tr(L"直接解没成，看文件内容它其实是 %s 格式，换个方式再试一次..."),
+                      { wstring(nm) }));
+            g_password.clear();
+            wstring out2;
+            int code2 = runExtract(out2, fmt);
+            if (code2 == 0)
+            {
+                code = 0;
+                output.clear();
+                Line(Tr(L"按真实格式解开了（这个包的扩展名和内容对不上）"));
+            }
+            else if (!out2.empty())
+            {
+                output = out2;
+            }
+        }
     }
 
     double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
@@ -3149,6 +3282,7 @@ enum
     HID_SETTINGS,
     HID_PREVIEW,
     HID_SCAN,
+    HID_FILEMANY,
     HID_CLEAR
 };
 
@@ -3334,8 +3468,9 @@ static void LayoutZones()
     int m = 44;
     int y1 = 318, y2 = 364;
 
-    Hotzone a{ { S(320), S(248), S(470), S(288) }, HID_FILE };
-    Hotzone b{ { S(486), S(248), S(656), S(288) }, HID_FOLDER };
+    Hotzone a{ { S(239), S(248), S(389), S(288) }, HID_FILE };
+    Hotzone b{ { S(405), S(248), S(555), S(288) }, HID_FOLDER };
+    Hotzone b2{ { S(571), S(248), S(721), S(288) }, HID_FILEMANY };
     Hotzone c{ { S(m), y1, S(m + 168), y2 }, HID_COMPRESS };
     Hotzone c2{ { S(m + 172), y1, S(m + 206), y2 }, HID_FORMAT };
     Hotzone d{ { S(258), y1, S(378), y2 }, HID_EXTRACT };
@@ -3349,6 +3484,7 @@ static void LayoutZones()
 
     g_hot.push_back(a);
     g_hot.push_back(b);
+    g_hot.push_back(b2);
     g_hot.push_back(c);
     g_hot.push_back(c2);
     g_hot.push_back(d);
@@ -3434,10 +3570,15 @@ static void PaintUi(HWND hwnd)
                    DT_CENTER | DT_SINGLELINE | DT_VCENTER);
     }
 
-    RECT rf{ S(250), S(248), S(380), S(288) };
-    DrawTextIn(dc, Tr(L"＋ 添加文件"), rf, g_fCardSub, C_ACCENT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
-    RECT rd{ S(395), S(248), S(545), S(288) };
-    DrawTextIn(dc, Tr(L"＋ 添加文件夹"), rd, g_fCardSub, C_ACCENT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    RECT rf{ S(239), S(248), S(389), S(288) };
+    DrawTextIn(dc, Tr(L"＋ 添加文件"), rf, g_fCardSub, g_hover == HID_FILE ? C_ACCENT_HI : C_ACCENT,
+               DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    RECT rd{ S(405), S(248), S(555), S(288) };
+    DrawTextIn(dc, Tr(L"＋ 添加文件夹"), rd, g_fCardSub, g_hover == HID_FOLDER ? C_ACCENT_HI : C_ACCENT,
+               DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    RECT rm{ S(571), S(248), S(721), S(288) };
+    DrawTextIn(dc, Tr(L"＋ 多选文件"), rm, g_fCardSub, g_hover == HID_FILEMANY ? C_ACCENT_HI : C_ACCENT,
+               DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
     // 压缩按钮：左边是动作，右边那一段是格式下拉
     RECT rComp{ S(44), S(318), S(250), S(364) };
@@ -3869,6 +4010,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
         int hit = HitTest(pt);
         if (hit == HID_FILE) PickFile();
+        else if (hit == HID_FILEMANY) PickFile();
         else if (hit == HID_FOLDER) PickFolder();
         else if (hit == HID_CLEAR)
         {
@@ -4168,8 +4310,251 @@ static wstring PickLatestRelease(const vector<RelItem>& list, int channel, bool&
     return best;
 }
 
+// ---------------------------------------------------------------- 静默更新
+// 真实情况是：所有版本都挂在 latest-all 这一个 release 下面，tag 永远叫
+// latest-all，里面没有版本号。以前拿 tag 去比大小，永远比出「已是最新」，
+// 所以点了检查更新也总说没有新版 —— 这就是「更新不了」的原因。
+// 现在改成从资产文件名（XiaoChen-Zip-v2.1-Portable-signed.exe）里读版本号。
+
+static bool IsElevatedNow();               // 定义在文件末尾
+static bool DirWritableNow(const fs::path& dir);
+
+struct AssetPick { int maj = -1, min = -1; std::string url; };
+
+static void VerFromAssetName(const std::string& name, int& maj, int& min)
+{
+    maj = min = -1;
+    size_t v = name.find("-v");
+    if (v == std::string::npos) return;
+    size_t p = v + 2;
+    int a = 0, b = 0;
+    bool has = false;
+    while (p < name.size() && name[p] >= '0' && name[p] <= '9')
+    {
+        a = a * 10 + (name[p++] - '0');
+        has = true;
+    }
+    if (!has) return;
+    if (p < name.size() && name[p] == '.')
+    {
+        ++p;
+        while (p < name.size() && name[p] >= '0' && name[p] <= '9')
+            b = b * 10 + (name[p++] - '0');
+    }
+    maj = a;
+    min = b;
+}
+
+static AssetPick PickBestAsset(const std::string& js)
+{
+    AssetPick best;
+    size_t p = 0;
+    while ((p = js.find("\"browser_download_url\"", p)) != std::string::npos)
+    {
+        size_t q = js.find('"', p + 23);
+        if (q == std::string::npos) break;
+        size_t e = js.find('"', q + 1);
+        if (e == std::string::npos) break;
+        std::string url = js.substr(q + 1, e - q - 1);
+        p = e;
+
+        size_t slash = url.find_last_of('/');
+        std::string fname = (slash == std::string::npos) ? url : url.substr(slash + 1);
+        if (fname.find("XiaoChen-Zip-v") != 0) continue;    // 只认自己发的包
+
+        int maj = -1, min = -1;
+        VerFromAssetName(fname, maj, min);
+        if (maj < 0) continue;
+
+        bool portable = fname.find("Portable") != std::string::npos;
+        bool betterVer = (maj > best.maj) || (maj == best.maj && min > best.min);
+        bool sameVer = (maj == best.maj && min == best.min);
+        bool betterKind = sameVer && portable && best.url.find("Portable") == std::string::npos;
+        if (betterVer || betterKind)
+        {
+            best.maj = maj;
+            best.min = min;
+            best.url = url;
+        }
+    }
+    return best;
+}
+
+// GitHub 的下载会 302 跳到 objects.githubusercontent.com，所以必须允许重定向
+static bool HttpDownloadToFile(const wstring& url, const fs::path& out, wstring& err)
+{
+    URL_COMPONENTS uc{};
+    uc.dwStructSize = sizeof(uc);
+    wchar_t host[256] = {}, path[2048] = {};
+    uc.lpszHostName = host;
+    uc.dwHostNameLength = 255;
+    uc.lpszUrlPath = path;
+    uc.dwUrlPathLength = 2047;
+    if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc) || !host[0])
+    {
+        err = L"更新地址解析不了";
+        return false;
+    }
+
+    HINTERNET ses = WinHttpOpen(L"XiaoChen-Zip", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!ses) { err = L"初始化网络失败"; return false; }
+    WinHttpSetTimeouts(ses, 8000, 8000, 20000, 60000);
+
+    bool ok = false;
+    HINTERNET con = WinHttpConnect(ses, host, uc.nPort ? uc.nPort : INTERNET_DEFAULT_HTTPS_PORT, 0);
+    if (!con) { WinHttpCloseHandle(ses); err = L"连不上下载服务器"; return false; }
+
+    HINTERNET req = WinHttpOpenRequest(con, L"GET", path, nullptr, WINHTTP_NO_REFERER,
+                                       WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+    if (!req)
+    {
+        WinHttpCloseHandle(con); WinHttpCloseHandle(ses);
+        err = L"建不起下载请求";
+        return false;
+    }
+
+    DWORD pol = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+    WinHttpSetOption(req, WINHTTP_OPTION_REDIRECT_POLICY, &pol, sizeof(pol));
+    WinHttpAddRequestHeaders(req, L"User-Agent: XiaoChen-Zip\r\n", (DWORD)-1,
+                             WINHTTP_ADDREQ_FLAG_ADD);
+
+    if (WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
+        && WinHttpReceiveResponse(req, nullptr))
+    {
+        DWORD code = 0, n = sizeof(code);
+        WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                            WINHTTP_HEADER_NAME_BY_INDEX, &code, &n, WINHTTP_NO_HEADER_INDEX);
+        if (code == 200)
+        {
+            std::ofstream f(out, std::ios::binary | std::ios::trunc);
+            if (!f)
+            {
+                err = L"写不了临时文件";
+            }
+            else
+            {
+                unsigned long long total = 0;
+                ok = true;
+                for (;;)
+                {
+                    DWORD got = 0;
+                    if (!WinHttpQueryDataAvailable(req, &got) || got == 0) break;
+                    std::string buf(got, '\0');
+                    DWORD read = 0;
+                    if (!WinHttpReadData(req, &buf[0], got, &read) || read == 0) break;
+                    f.write(buf.data(), read);
+                    total += read;
+                    if (total > 200ull * 1024 * 1024) break;
+                }
+                f.close();
+                if (total < 100000)
+                {
+                    ok = false;
+                    err = L"下载到的文件不完整";
+                }
+            }
+        }
+        else
+        {
+            err = FmtS(L"服务器回了 HTTP %s", { std::to_wstring(code) });
+        }
+    }
+    else
+    {
+        err = L"下载请求没发出去（网络或代理问题）";
+    }
+
+    WinHttpCloseHandle(req);
+    WinHttpCloseHandle(con);
+    WinHttpCloseHandle(ses);
+    return ok;
+}
+
+// 写一个等自己退出后再替换的小脚本：等进程没了 → 覆盖 exe → 起新版 → 自删
+static bool SpawnSelfReplace(const fs::path& newExe, wstring& err)
+{
+    fs::path old = fs::path(ExePath());
+    wchar_t tbuf[MAX_PATH] = {};
+    if (!GetTempPathW(MAX_PATH, tbuf)) { err = L"找不到临时目录"; return false; }
+    fs::path bat = fs::path(tbuf) / L"xz_silent_update.bat";
+
+    wstring qOld = L"\"" + old.wstring() + L"\"";
+    wstring qNew = L"\"" + newExe.wstring() + L"\"";
+    wstring script;
+    script += L"@echo off\r\n";
+    script += L"setlocal\r\n";
+    script += L":wait\r\n";
+    script += L"tasklist /fi \"imagename eq XiaoChen Zip.exe\" 2>nul | find /i \"XiaoChen Zip.exe\" >nul\r\n";
+    script += L"if not errorlevel 1 (\r\n";
+    script += L"  ping -n 2 127.0.0.1 >nul\r\n";
+    script += L"  goto wait\r\n";
+    script += L")\r\n";
+    script += L"copy /y " + qNew + L" " + qOld + L" >nul\r\n";
+    script += L"if errorlevel 1 goto fail\r\n";
+    script += L"start \"\" " + qOld + L"\r\n";
+    script += L"del " + qNew + L" >nul 2>nul\r\n";
+    script += L"del \"%~f0\" >nul 2>nul\r\n";
+    script += L"exit /b\r\n";
+    script += L":fail\r\n";
+    script += L"start \"\" " + qOld + L"\r\n";
+    script += L"del \"%~f0\" >nul 2>nul\r\n";
+
+    // cmd 默认按系统代码页读批处理，中文路径得用 ANSI 写进去
+    int need = WideCharToMultiByte(CP_ACP, 0, script.c_str(), (int)script.size(),
+                                   nullptr, 0, nullptr, nullptr);
+    std::string ansi(need > 0 ? need : 0, '\0');
+    if (need > 0)
+        WideCharToMultiByte(CP_ACP, 0, script.c_str(), (int)script.size(),
+                            &ansi[0], need, nullptr, nullptr);
+    {
+        std::ofstream bf(bat, std::ios::binary | std::ios::trunc);
+        if (!bf) { err = L"写不了更新脚本"; return false; }
+        bf.write(ansi.data(), (std::streamsize)ansi.size());
+    }
+
+    bool needAdmin = !IsElevatedNow() && !DirWritableNow(old.parent_path());
+    wstring cmdline = L"/c \"" + bat.wstring() + L"\"";
+
+    if (needAdmin)
+    {
+        SHELLEXECUTEINFOW sei{};
+        sei.cbSize = sizeof(sei);
+        sei.lpVerb = L"runas";
+        sei.lpFile = L"cmd.exe";
+        sei.lpParameters = cmdline.c_str();
+        sei.nShow = SW_HIDE;
+        if (!ShellExecuteExW(&sei))
+        {
+            err = L"替换程序需要管理员权限，刚才取消了";
+            return false;
+        }
+        return true;
+    }
+
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE;
+    PROCESS_INFORMATION pi{};
+    wstring full = L"cmd.exe " + cmdline;
+    std::vector<wchar_t> mutableCmd(full.begin(), full.end());
+    mutableCmd.push_back(0);
+    if (!CreateProcessW(nullptr, mutableCmd.data(), nullptr, nullptr, FALSE,
+                        CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+    {
+        err = L"起不了更新脚本";
+        return false;
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
+
 static void CheckUpdate(HWND owner, int channel)
 {
+    (void)channel;      // 所有版本都在同一个发布页，通道只影响提示措辞
+
     wstring path = L"/repos/XiaoChen126126/XiaoChen-Zip/releases?per_page=30";
     std::string js;
     wstring err;
@@ -4180,27 +4565,16 @@ static void CheckUpdate(HWND owner, int channel)
         return;
     }
 
-    vector<RelItem> list;
-    ParseReleases(js, list);
-    if (list.empty())
+    AssetPick best = PickBestAsset(js);
+    if (best.maj < 0)
     {
-        MessageBoxW(owner, Tr(L"仓库里还没有发布任何版本。"), L"XiaoChen Zip", MB_ICONINFORMATION | MB_OK);
+        MessageBoxW(owner, Tr(L"这个版本没有可下载的安装包。"),
+                    L"XiaoChen Zip", MB_ICONINFORMATION | MB_OK);
         return;
     }
 
-    bool isPre = false;
-    wstring latest = PickLatestRelease(list, channel, isPre);
-    if (latest.empty())
-    {
-        MessageBoxW(owner, Tr(L"这个通道里还没有可用的版本。"), L"XiaoChen Zip", MB_ICONINFORMATION | MB_OK);
-        return;
-    }
-
-    wstring tipTag = latest;
-    if (tipTag.empty() || tipTag[0] == L'v' || tipTag[0] == L'V')
-        tipTag = tipTag.substr(1);
-
-    if (!VerGreater(tipTag, kAppVer))
+    wstring latest = FmtS(L"%s.%s", { std::to_wstring(best.maj), std::to_wstring(best.min) });
+    if (!VerGreater(latest, kAppVer))
     {
         MessageBoxW(owner,
                     FmtS(Tr(L"已经是最新版本 (v%s)。"), { wstring(kAppVer) }).c_str(),
@@ -4208,11 +4582,44 @@ static void CheckUpdate(HWND owner, int channel)
         return;
     }
 
-    wstring verb = isPre ? Tr(L"内测版") : Tr(L"正式版");
-    wstring msg = FmtS(Tr(L"发现新%s %s，当前是 v%s。\n\n现在打开发布页吗？"),
-                       { verb, latest, wstring(kAppVer) });
-    if (MessageBoxW(owner, msg.c_str(), L"XiaoChen Zip", MB_ICONQUESTION | MB_YESNO) == IDYES)
-        ShellExecuteW(nullptr, L"open", kReleaseUrl, nullptr, nullptr, SW_SHOWNORMAL);
+    wstring msg = FmtS(Tr(L"发现新版本 v%s（当前 v%s）。\n\n现在自动更新吗？程序会自己关一下，下好替换掉、再自动打开，不用你下一步下一步地点。"),
+                       { latest, wstring(kAppVer) });
+    if (MessageBoxW(owner, msg.c_str(), L"XiaoChen Zip",
+                    MB_ICONQUESTION | MB_YESNO | MB_DEFBUTTON1) != IDYES)
+        return;
+
+    wchar_t tbuf[MAX_PATH] = {};
+    GetTempPathW(MAX_PATH, tbuf);
+    fs::path tmp = fs::path(tbuf) / L"XiaoChenZip_update.exe";
+    std::error_code ec;
+    fs::remove(tmp, ec);
+
+    wstring url(best.url.begin(), best.url.end());
+    if (!HttpDownloadToFile(url, tmp, err))
+    {
+        MessageBoxW(owner, FmtS(Tr(L"更新包下载失败：%s"), { err }).c_str(),
+                    L"XiaoChen Zip", MB_ICONWARNING | MB_OK);
+        return;
+    }
+
+    if (SniffKind(tmp) != ZK_PE)
+    {
+        fs::remove(tmp, ec);
+        MessageBoxW(owner, Tr(L"更新包下载失败：下载到的不是有效的程序文件"),
+                    L"XiaoChen Zip", MB_ICONWARNING | MB_OK);
+        return;
+    }
+
+    if (!SpawnSelfReplace(tmp, err))
+    {
+        MessageBoxW(owner, FmtS(Tr(L"更新已经就绪，但替换程序失败：%s"), { err }).c_str(),
+                    L"XiaoChen Zip", MB_ICONWARNING | MB_OK);
+        return;
+    }
+
+    MessageBoxW(owner, Tr(L"下载好了，程序马上重启完成更新。"),
+                L"XiaoChen Zip", MB_ICONINFORMATION | MB_OK);
+    ExitProcess(0);     // 让更新脚本接手：等进程退出后覆盖 exe 再启动
 }
 
 static HWND g_setWnd = nullptr;
@@ -6844,9 +7251,609 @@ static int RunUninstall(bool quiet)
     return 0;
 }
 
+// ---------------------------------------------------------------- 安装程序
+// 不用 Inno Setup：安装包就是本程序自己（用 XZ_SETUP 宏编出来的那一份）。
+// 双击进安装向导，装完把自身复制到目标目录，卸载仍然走 -uninstall。
+// 这样安装包 ≈ 程序本体大小（不到 600 KB），不带任何第三方安装引擎。
+
+#ifdef XZ_SETUP
+
+static const wchar_t* kUninstSub =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{DC745778-082C-4E80-9E52-91E668519490}_is1";
+
+static wstring RegStr(HKEY root, const wchar_t* sub, const wchar_t* name)
+{
+    HKEY k = nullptr;
+    wstring out;
+    if (RegOpenKeyExW(root, sub, 0, KEY_READ, &k) == ERROR_SUCCESS)
+    {
+        wchar_t buf[1024] = {};
+        DWORD sz = sizeof(buf) - sizeof(wchar_t), type = 0;
+        if (RegQueryValueExW(k, name, nullptr, &type, (LPBYTE)buf, &sz) == ERROR_SUCCESS)
+            out = buf;
+        RegCloseKey(k);
+    }
+    return out;
+}
+
+static wstring DefaultInstallDir()
+{
+    wchar_t buf[MAX_PATH] = {};
+    if (SHGetFolderPathW(nullptr, CSIDL_PROGRAM_FILES, nullptr, 0, buf) == S_OK && buf[0])
+        return (fs::path(buf) / L"XiaoChen Zip").wstring();
+    return L"C:\\Program Files\\XiaoChen Zip";
+}
+
+static wstring NormDir(wstring s)
+{
+    for (auto& c : s) c = towlower(c);
+    while (!s.empty() && (s.back() == L'\\' || s.back() == L'/')) s.pop_back();
+    return s;
+}
+
+// 自己就躺在安装目录里 → 这是装好的程序，不是安装包
+// 注意：HKLM 和 HKCU 都要看。机器上可能同时存在两份安装（一份在 Program Files，
+// 一份在用户目录），只读 HKLM 会把装在用户目录的那份误判成「安装包」。
+static bool InInstallDir()
+{
+    wstring self = NormDir(fs::path(ExePath()).parent_path().wstring());
+    if (self == NormDir(DefaultInstallDir())) return true;
+
+    const HKEY roots[2] = { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE };
+    for (HKEY r : roots)
+    {
+        wstring reg = RegStr(r, kUninstSub, L"InstallLocation");
+        if (!reg.empty() && self == NormDir(reg)) return true;
+    }
+    return false;
+}
+
+static bool MakeShortcut(const wstring& lnk, const wstring& target, const wstring& args,
+                         const wstring& desc, const wstring& workdir)
+{
+    IShellLinkW* sl = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER,
+                                IID_IShellLinkW, (void**)&sl)))
+        return false;
+    sl->SetPath(target.c_str());
+    sl->SetArguments(args.c_str());
+    sl->SetDescription(desc.c_str());
+    if (!workdir.empty()) sl->SetWorkingDirectory(workdir.c_str());
+    sl->SetIconLocation(target.c_str(), 0);
+
+    IPersistFile* pf = nullptr;
+    bool ok = false;
+    if (SUCCEEDED(sl->QueryInterface(IID_IPersistFile, (void**)&pf)))
+    {
+        ok = SUCCEEDED(pf->Save(lnk.c_str(), TRUE));
+        pf->Release();
+    }
+    sl->Release();
+    return ok;
+}
+
+// 把编进资源里的「使用说明」写出来
+static bool WriteReadme(const fs::path& dir)
+{
+    HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(2), RT_RCDATA);
+    if (!r) return false;
+    HGLOBAL g = LoadResource(nullptr, r);
+    DWORD sz = SizeofResource(nullptr, r);
+    const void* p = g ? LockResource(g) : nullptr;
+    if (!p || !sz) return false;
+    HANDLE h = CreateFileW((dir / L"使用说明.txt").c_str(), GENERIC_WRITE, 0, nullptr,
+                           CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD wrote = 0;
+    BOOL ok = WriteFile(h, p, sz, &wrote, nullptr);
+    CloseHandle(h);
+    return ok && wrote == sz;
+}
+
+static bool RegSetStr(HKEY root, const wchar_t* sub, const wchar_t* name, const wstring& val)
+{
+    HKEY k = nullptr;
+    if (RegCreateKeyExW(root, sub, 0, nullptr, 0, KEY_WRITE, nullptr, &k, nullptr) != ERROR_SUCCESS)
+        return false;
+    LONG rc = RegSetValueExW(k, name, 0, REG_SZ, (const BYTE*)val.c_str(),
+                             (DWORD)((val.size() + 1) * sizeof(wchar_t)));
+    RegCloseKey(k);
+    return rc == ERROR_SUCCESS;
+}
+
+static bool RegSetDword(HKEY root, const wchar_t* sub, const wchar_t* name, DWORD val)
+{
+    HKEY k = nullptr;
+    if (RegCreateKeyExW(root, sub, 0, nullptr, 0, KEY_WRITE, nullptr, &k, nullptr) != ERROR_SUCCESS)
+        return false;
+    LONG rc = RegSetValueExW(k, name, 0, REG_DWORD, (const BYTE*)&val, sizeof(val));
+    RegCloseKey(k);
+    return rc == ERROR_SUCCESS;
+}
+
+// 真正干活的部分。返回空串＝成功，否则是给人看的原因
+static wstring DoInstall(const wstring& dirIn)
+{
+    fs::path dir(dirIn);
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    if (ec)
+        return FmtS(Tr(L"建不出安装目录：%s"), { dir.wstring() });
+
+    wstring self = ExePath();
+    fs::path target = dir / L"XiaoChen Zip.exe";
+    if (_wcsicmp(self.c_str(), target.c_str()) != 0)
+    {
+        if (!CopyFileW(self.c_str(), target.c_str(), FALSE))
+            return FmtS(Tr(L"复制程序失败（错误码 %s），换个文件夹试试"),
+                        { std::to_wstring(GetLastError()) });
+    }
+
+    WriteReadme(dir);       // 说明写不出来不算致命
+
+    // 覆盖安装老版本（Inno 时代留下的）时，把那个 4 MB 多的卸载器顺手清掉
+    const wchar_t* stale[] = { L"unins000.exe", L"unins000.dat", L"unins000.msg", L"unins001.exe" };
+    for (auto n : stale)
+        DeleteFileW((dir / n).c_str());
+
+    wchar_t buf[MAX_PATH] = {};
+    wstring exe = target.wstring();
+    wstring wd = dir.wstring();
+
+    if (SHGetFolderPathW(nullptr, CSIDL_DESKTOPDIRECTORY, nullptr, 0, buf) == S_OK)
+        MakeShortcut((fs::path(buf) / L"XiaoChen Zip.lnk").wstring(), exe, L"", L"XiaoChen Zip", wd);
+
+    if (SHGetFolderPathW(nullptr, CSIDL_PROGRAMS, nullptr, 0, buf) == S_OK)
+    {
+        fs::path grp = fs::path(buf) / L"XiaoChen Zip";
+        fs::create_directories(grp, ec);
+        MakeShortcut((grp / L"XiaoChen Zip.lnk").wstring(), exe, L"", L"XiaoChen Zip", wd);
+        MakeShortcut((grp / L"使用说明.lnk").wstring(), (dir / L"使用说明.txt").wstring(), L"",
+                     L"使用说明", wd);
+        MakeShortcut((grp / L"卸载 XiaoChen Zip.lnk").wstring(), exe, L"-uninstall",
+                     L"卸载 XiaoChen Zip", wd);
+    }
+
+    ApplyAssoc(true);
+
+    HKEY root = IsElevatedNow() ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER;
+    RegSetStr(root, kUninstSub, L"DisplayName", L"XiaoChen Zip");
+    RegSetStr(root, kUninstSub, L"DisplayVersion", kAppVer);
+    RegSetStr(root, kUninstSub, L"Publisher", L"XiaoChen");
+    RegSetStr(root, kUninstSub, L"DisplayIcon", exe);
+    RegSetStr(root, kUninstSub, L"InstallLocation", wd);
+    RegSetStr(root, kUninstSub, L"UninstallString", L"\"" + exe + L"\" -uninstall");
+    RegSetStr(root, kUninstSub, L"QuietUninstallString", L"\"" + exe + L"\" -uninstall -quiet");
+    RegSetDword(root, kUninstSub, L"NoModify", 1);
+    RegSetDword(root, kUninstSub, L"NoRepair", 1);
+    RegSetDword(root, kUninstSub, L"EstimatedSize", 700);
+    return wstring();
+}
+
+// ---- 安装向导界面
+
+static HWND    g_insWnd = nullptr;
+static HWND    g_insEdit = nullptr;
+static WNDPROC g_insEditOld = nullptr;
+static bool    g_insClassReady = false;
+static int     g_insState = 0;      // 0 准备 / 1 安装中 / 2 完成 / 3 失败
+static int     g_insPhase = 0;
+static int     g_insHover = 0;      // 1 浏览 / 2 安装 / 3 取消
+static wstring g_insErr;
+static wstring g_insDir;            // 装完之后记着装到哪儿
+static const int INS_W = 520;
+static const int INS_H = 316;
+
+static RECT InsEditRect()   { return RECT{ S(100), S(102), S(404), S(134) }; }
+static RECT InsBrowseRect() { return RECT{ S(412), S(102), S(492), S(134) }; }
+static RECT InsBarRect()    { return RECT{ S(28), S(190), S(492), S(198) }; }
+static RECT InsCancelRect() { return RECT{ S(292), S(258), S(384), S(296) }; }
+static RECT InsGoRect()     { return RECT{ S(396), S(258), S(492), S(296) }; }
+
+static void PaintIns(HWND hwnd)
+{
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(hwnd, &ps);
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+
+    HBRUSH bg = CreateSolidBrush(C_BG);
+    FillRect(dc, &rc, bg);
+    DeleteObject(bg);
+
+    DrawTextIn(dc, Tr(L"安装 XiaoChen Zip"), RECT{ S(28), S(16), S(492), S(54) },
+               g_fSetTitle, C_TEXT, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, FmtS(Tr(L"版本 v%s · 轻量压缩工具，一会儿就好"), { wstring(kAppVer) }),
+               RECT{ S(28), S(56), S(492), S(80) }, g_fSub, C_SUB,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    bool done = (g_insState == 2);
+    bool busy = (g_insState == 1);
+
+    if (!done)
+    {
+        DrawTextIn(dc, Tr(L"安装到："), RECT{ S(28), S(102), S(96), S(134) }, g_fLabel, C_TEXT,
+                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+        RECT box = InsEditRect();
+        InflateRect(&box, S(2), S(2));
+        FillRound(dc, box, S(6), C_PANEL2);
+        StrokeRound(dc, box, S(6), C_BORDER, 1);
+
+        RECT b = InsBrowseRect();
+        bool hot = (g_insHover == 1 && !busy);
+        FillRound(dc, b, S(8), hot ? C_HOVER : C_PANEL);
+        StrokeRound(dc, b, S(8), hot ? C_ACCENT : C_BORDER, 1);
+        DrawTextIn(dc, Tr(L"浏览…"), b, g_fBtn, busy ? C_SUB : C_TEXT,
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        DrawTextIn(dc, Tr(L"会创建桌面和开始菜单快捷方式，并注册压缩包的右键打开方式"),
+                   RECT{ S(28), S(142), S(492), S(162) }, g_fCardSub, C_SUB,
+                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    }
+
+    if (busy)
+    {
+        RECT bar = InsBarRect();
+        FillRound(dc, bar, S(4), C_PANEL2);
+        int full = bar.right - bar.left;
+        int seg = full / 4;
+        int travel = full - seg;
+        int p = g_insPhase % (travel * 2);
+        if (p > travel) p = travel * 2 - p;
+        RECT run{ bar.left + p, bar.top, bar.left + p + seg, bar.bottom };
+        FillRound(dc, run, S(4), C_ACCENT);
+
+        DrawTextIn(dc, Tr(L"正在安装，请稍等..."), RECT{ S(28), S(206), S(492), S(228) },
+                   g_fCardSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    }
+    else if (g_insState == 2)
+    {
+        DrawTextIn(dc, Tr(L"安装完成"), RECT{ S(28), S(150), S(492), S(196) },
+                   g_fCard, C_OK, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        DrawTextIn(dc, FmtS(Tr(L"已经装到 %s"), { ShortName(g_insDir, 56) }),
+                   RECT{ S(28), S(200), S(492), S(224) }, g_fCardSub, C_SUB,
+                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        DrawTextIn(dc, Tr(L"桌面和开始菜单里都有入口，控制面板里也能卸载"),
+                   RECT{ S(28), S(226), S(492), S(248) }, g_fCardSub, C_SUB,
+                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    }
+    else if (g_insState == 3)
+    {
+        DrawTextIn(dc, Tr(L"安装没成功"), RECT{ S(28), S(180), S(492), S(212) },
+                   g_fCard, RGB(248, 113, 113), DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        DrawTextIn(dc, ShortName(g_insErr, 70), RECT{ S(28), S(214), S(492), S(238) },
+                   g_fCardSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    }
+
+    {
+        RECT rCancel = InsCancelRect();
+        FillRound(dc, rCancel, S(8), g_insHover == 3 ? C_HOVER : C_PANEL);
+        StrokeRound(dc, rCancel, S(8), C_BORDER, 1);
+        DrawTextIn(dc, busy ? Tr(L"取消") : (done ? Tr(L"关闭") : Tr(L"取消")),
+                   rCancel, g_fBtn, busy ? C_SUB : C_TEXT,
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        RECT rGo = InsGoRect();
+        bool canGo = !busy;
+        COLORREF fill = canGo ? (g_insHover == 2 ? C_ACCENT_HI : C_ACCENT) : C_DISABLED;
+        FillRound(dc, rGo, S(8), fill);
+        DrawTextIn(dc, busy ? Tr(L"安装中...") : (done ? Tr(L"完成") : Tr(L"安装")),
+                   rGo, g_fBtn, canGo ? RGB(255, 255, 255) : C_SUB,
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    }
+
+    EndPaint(hwnd, &ps);
+}
+
+static int InsHitTest(POINT pt)
+{
+    RECT b = InsBrowseRect(), g = InsGoRect(), c = InsCancelRect();
+    if (PtInRect(&b, pt)) return 1;
+    if (PtInRect(&g, pt)) return 2;
+    if (PtInRect(&c, pt)) return 3;
+    return 0;
+}
+
+static void InsBrowse(HWND owner)
+{
+    BROWSEINFOW bi{};
+    bi.hwndOwner = owner;
+    bi.lpszTitle = Tr(L"装到哪个文件夹");
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    LPITEMIDLIST idl = SHBrowseForFolderW(&bi);
+    if (idl)
+    {
+        wchar_t buf[MAX_PATH * 2] = {};
+        if (SHGetPathFromIDListW(idl, buf) && g_insEdit)
+            SetWindowTextW(g_insEdit, buf);
+        CoTaskMemFree(idl);
+    }
+}
+
+static void InsBegin()
+{
+    if (g_insState == 1 || g_insState == 2) return;
+
+    wchar_t buf[MAX_PATH * 2] = {};
+    if (g_insEdit) GetWindowTextW(g_insEdit, buf, MAX_PATH * 2);
+    wstring dir = buf;
+    if (dir.empty()) dir = DefaultInstallDir();
+
+    if (g_insEdit) EnableWindow(g_insEdit, FALSE);
+    g_insState = 1;
+    g_insErr.clear();
+    InvalidateRect(g_insWnd, nullptr, FALSE);
+
+    std::thread([dir]()
+    {
+        wstring err = DoInstall(dir);
+        g_insErr = err;
+        g_insDir = dir;
+        PostMessageW(g_insWnd, WM_APP_DONE, (WPARAM)(err.empty() ? 1 : 0), 0);
+    }).detach();
+}
+
+static LRESULT CALLBACK InsEditProc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    if (m == WM_KEYDOWN && w == VK_RETURN)
+    {
+        InsBegin();
+        return 0;
+    }
+    return CallWindowProcW(g_insEditOld, h, m, w, l);
+}
+
+static LRESULT CALLBACK InsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg)
+    {
+    case WM_CREATE:
+        SetTimer(hwnd, 1, 30, nullptr);
+        return 0;
+
+    case WM_PAINT:
+        PaintIns(hwnd);
+        return 0;
+
+    case WM_ERASEBKGND:
+        return 1;
+
+    case WM_CTLCOLOREDIT:
+        SetTextColor((HDC)wp, C_TEXT);
+        SetBkColor((HDC)wp, C_PANEL2);
+        return (LRESULT)g_brPanel2;
+
+    case WM_MOUSEMOVE:
+    {
+        POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        int hit = InsHitTest(pt);
+        if (hit != g_insHover)
+        {
+            g_insHover = hit;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        TRACKMOUSEEVENT tme{ sizeof(TRACKMOUSEEVENT), TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
+        SetCursor(LoadCursorW(nullptr, hit ? IDC_HAND : IDC_ARROW));
+        return 0;
+    }
+
+    case WM_MOUSELEAVE:
+        g_insHover = 0;
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+
+    case WM_LBUTTONDOWN:
+    {
+        POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        int hit = InsHitTest(pt);
+        if (hit == 1) { if (g_insState == 0 || g_insState == 3) InsBrowse(hwnd); }
+        else if (hit == 2)
+        {
+            if (g_insState == 2)
+            {
+                // 「完成」：先把装好的程序拉起来，再关窗
+                wstring exe = (fs::path(g_insDir) / L"XiaoChen Zip.exe").wstring();
+                if (fs::exists(fs::path(exe)))
+                {
+                    SHELLEXECUTEINFOW sei{};
+                    sei.cbSize = sizeof(sei);
+                    sei.lpFile = exe.c_str();
+                    sei.nShow = SW_SHOWNORMAL;
+                    ShellExecuteExW(&sei);
+                }
+                DestroyWindow(hwnd);
+            }
+            else InsBegin();
+        }
+        else if (hit == 3)
+        {
+            if (g_insState == 2) DestroyWindow(hwnd);
+            else if (g_insState == 0 || g_insState == 3) DestroyWindow(hwnd);
+            // 安装中不给关，避免半截文件
+        }
+        return 0;
+    }
+
+    case WM_TIMER:
+        if (wp == 1 && g_insState == 1)
+        {
+            ++g_insPhase;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        return 0;
+
+    case WM_APP_DONE:
+    {
+        g_insState = (wp == 1) ? 2 : 3;
+        if (g_insEdit) EnableWindow(g_insEdit, g_insState == 3);
+        InvalidateRect(hwnd, nullptr, FALSE);
+        UpdateWindow(hwnd);
+        return 0;
+    }
+
+    case WM_CLOSE:
+        if (g_insState == 1) return 0;      // 装着呢，别让人中途关掉
+        DestroyWindow(hwnd);
+        return 0;
+
+    case WM_DESTROY:
+        KillTimer(hwnd, 1);
+        g_insWnd = nullptr;
+        g_insEdit = nullptr;
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static int RunSetup(const wstring& presetDir)
+{
+    g_guiMode = true;
+    g_quiet = true;
+    g_insState = 0;
+    g_insPhase = 0;
+    g_insHover = 0;
+    g_insErr.clear();
+
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
+    HINSTANCE hinst = GetModuleHandleW(nullptr);
+
+    g_themeMode = g_cfg.theme;
+    ResolveThemeFromSetting();
+
+    g_brBg = CreateSolidBrush(C_BG);
+    g_brPanel = CreateSolidBrush(C_PANEL);
+    g_brPanel2 = CreateSolidBrush(C_PANEL2);
+
+    if (!g_insClassReady)
+    {
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = InsProc;
+        wc.hInstance = hinst;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hbrBackground = g_brBg;
+        wc.lpszClassName = L"XiaoChenZipSetup";
+        HICON appIcon = LoadIconW(hinst, MAKEINTRESOURCEW(1));
+        wc.hIcon = appIcon ? appIcon : LoadIconW(nullptr, IDI_APPLICATION);
+        wc.hIconSm = wc.hIcon;
+        RegisterClassExW(&wc);
+        g_insClassReady = true;
+    }
+
+    DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
+    RECT wr{ 0, 0, S(INS_W), S(INS_H) };
+    AdjustWindowRectEx(&wr, style, FALSE, 0);
+    int w = wr.right - wr.left;
+    int h = wr.bottom - wr.top;
+    int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
+    int y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+
+    g_insWnd = CreateWindowExW(0, L"XiaoChenZipSetup", Tr(L"安装 XiaoChen Zip"), style,
+                               x, y, w, h, nullptr, nullptr, hinst, nullptr);
+    if (!g_insWnd)
+        return 1;
+
+    BOOL darkTitle = TRUE;
+    DwmSetWindowAttribute(g_insWnd, 20, &darkTitle, sizeof(darkTitle));
+
+    CreateFonts();
+    g_hwnd = g_insWnd;
+
+    RECT er = InsEditRect();
+    g_insEdit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
+                                er.left + S(8), er.top + S(3), (er.right - er.left) - S(16), S(24),
+                                g_insWnd, (HMENU)81, hinst, nullptr);
+    if (g_insEdit)
+    {
+        SendMessageW(g_insEdit, WM_SETFONT, (WPARAM)g_fLabel, TRUE);
+        SetWindowTextW(g_insEdit,
+                       (presetDir.empty() ? DefaultInstallDir() : presetDir).c_str());
+        g_insEditOld = (WNDPROC)SetWindowLongPtrW(g_insEdit, GWLP_WNDPROC, (LONG_PTR)InsEditProc);
+    }
+
+    ShowWindow(g_insWnd, SW_SHOW);
+    UpdateWindow(g_insWnd);
+    if (g_insEdit) SetFocus(g_insEdit);
+
+    MSG msg;
+    while (GetMessageW(&msg, nullptr, 0, 0))
+    {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+
+    CoUninitialize();
+    return 0;
+}
+
+#endif // XZ_SETUP
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
+#ifdef XZ_SETUP
+    // ---- 安装包入口：不在安装目录里就当安装向导跑，装好了就变回普通程序
+    {
+        int n = 0;
+        wchar_t** av = CommandLineToArgvW(GetCommandLineW(), &n);
+        bool argInstall = false, argQuiet = false, argUninstall = false;
+        wstring dirArg;
+        if (av)
+        {
+            for (int i = 1; i < n; ++i)
+            {
+                if (_wcsicmp(av[i], L"-install") == 0) argInstall = true;
+                else if (_wcsicmp(av[i], L"-uninstall") == 0) argUninstall = true;
+                else if (_wcsicmp(av[i], L"-quiet") == 0 || _wcsicmp(av[i], L"-q") == 0) argQuiet = true;
+                else if (_wcsicmp(av[i], L"-dir") == 0 && i + 1 < n) dirArg = av[++i];
+            }
+            LocalFree(av);
+        }
+
+        // 卸载调用绝不能落进安装分支，否则会变成「又装一遍」
+        if (argInstall || (!argUninstall && !InInstallDir()))
+        {
+            // 静默安装（部署 / 测试用）
+            if (argQuiet)
+            {
+                LoadSettings();
+                wstring d = dirArg.empty() ? DefaultInstallDir() : dirArg;
+                CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+                wstring err = DoInstall(d);
+                CoUninitialize();
+                return err.empty() ? 0 : 1;
+            }
+
+            // 装到 Program Files 要管理员：先提权重启一次，后面全程在提权进程里跑
+            if (!IsElevatedNow())
+            {
+                wstring self = ExePath();
+                SHELLEXECUTEINFOW sei{};
+                sei.cbSize = sizeof(sei);
+                sei.lpVerb = L"runas";
+                sei.lpFile = self.c_str();
+                sei.lpParameters = L"-install";
+                sei.nShow = SW_SHOWNORMAL;
+                if (!ShellExecuteExW(&sei))
+                {
+                    MessageBoxW(nullptr, Tr(L"安装需要管理员权限，已经取消。"), L"XiaoChen Zip",
+                                MB_ICONINFORMATION | MB_OK);
+                }
+                return 0;
+            }
+
+            LoadSettings();
+            return RunSetup(dirArg);
+        }
+    }
+#endif
 
     // 卸载入口：控制面板 / 开始菜单里的「卸载」都会带 -uninstall
     {

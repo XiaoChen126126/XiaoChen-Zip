@@ -146,6 +146,7 @@ static const TrRow kTr[] =
     { L"内测版和正式版都检查，能最早拿到新功能（可能不太稳）", L"內測版和正式版都檢查，能最早拿到新功能（可能不太穩）", L"Check both beta and stable builds: newest features first, slightly riskier", L"ベータ版と正式版の両方を確認。新機能をいち早く入手できます（やや不安定）" },
     { L"只检查正式版，稳定优先", L"只檢查正式版，穩定優先", L"Check stable builds only: stability first", L"正式版のみ確認。安定性を優先します" },
     { L"立即检查更新", L"立即檢查更新", L"Check now", L"今すぐ確認" },
+    { L"项目主页", L"專案首頁", L"Project page", L"プロジェクトページ" },
     { L"当前版本 v%s", L"目前版本 v%s", L"Current version v%s", L"現在のバージョン v%s" },
     { L"检查更新失败：%s", L"檢查更新失敗：%s", L"Update check failed: %s", L"アップデート確認に失敗しました: %s" },
     { L"仓库里还没有发布任何版本。", L"儲存庫裡還沒有發布任何版本。", L"No release has been published yet.", L"まだリリースが公開されていません。" },
@@ -4155,7 +4156,7 @@ enum
     SID_LANG8, SID_LANG9, SID_LANG10, SID_LANG11,
     SID_LANG12, SID_LANG13, SID_LANG14, SID_LANG15,
     SID_ASSOC,
-    SID_UPD0, SID_UPD1, SID_CHECKUPD,
+    SID_UPD0, SID_UPD1, SID_CHECKUPD, SID_HOME,
     SID_TH0, SID_TH1, SID_TH2,
     SID_PWEDIT = 260
 };
@@ -4173,7 +4174,7 @@ static const int SET_W = 620;
 static const int SET_H = 1006;
 
 // ---------------------------------------------------------------- 检查更新
-static const wchar_t* kAppVer    = L"2.1";
+static const wchar_t* kAppVer    = L"2.2";
 static const wchar_t* kReleaseUrl = L"https://github.com/XiaoChen126126/XiaoChen-Zip/releases";
 
 // "v1.9.2" / "1.9" → 数字串，方便逐段比大小
@@ -4701,6 +4702,7 @@ static void BuildSetZones()
     add(300, 730, 452, 766, SID_UPD0);       // 内测版 + 正式版
     add(460, 730, 584, 766, SID_UPD1);       // 只检测正式版
     add(36, 800, 208, 836, SID_CHECKUPD);    // 立即检查更新
+    add(352, 800, 452, 836, SID_HOME);       // 项目主页（点开浏览器）
 
     add(36, 878, 176, 914, SID_TH0);      // 跟随系统
     add(184, 878, 324, 914, SID_TH1);     // 深色
@@ -4838,8 +4840,22 @@ static void PaintSet(HWND hwnd)
         DrawTextIn(dc, Tr(L"立即检查更新"), rCheck, g_fCardSub, C_TEXT,
                    DT_CENTER | DT_SINGLELINE | DT_VCENTER);
         DrawTextIn(dc, FmtS(Tr(L"当前版本 v%s"), { wstring(kAppVer) }),
-                   RECT{ S(220), S(800), rc.right - S(36), S(836) }, g_fCardSub, C_SUB,
+                   RECT{ S(220), S(800), S(344), S(836) }, g_fCardSub, C_SUB,
                    DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        // 项目主页：字下面画条线，看着像能点的
+        RECT rHome{ S(352), S(800), S(452), S(836) };
+        DrawTextIn(dc, Tr(L"项目主页"), rHome, g_fCardSub,
+                   g_setHover == SID_HOME ? C_ACCENT_HI : C_ACCENT,
+                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        {
+            int y = rHome.top + S(26);
+            HPEN pen = CreatePen(PS_SOLID, 1, g_setHover == SID_HOME ? C_ACCENT_HI : C_ACCENT);
+            HGDIOBJ oldPen = SelectObject(dc, pen);
+            MoveToEx(dc, S(352), y, nullptr);
+            LineTo(dc, S(404), y);
+            SelectObject(dc, oldPen);
+            DeleteObject(pen);
+        }
     }
 
     // ---- 外观（深色 / 浅色 / 跟随系统）
@@ -4976,6 +4992,9 @@ static LRESULT CALLBACK SetProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         case SID_UPD1: g_cfgEdit.updateChannel = 1; break;
         case SID_CHECKUPD:
             CheckUpdate(hwnd, g_cfgEdit.updateChannel);
+            break;
+        case SID_HOME:
+            ShellExecuteW(nullptr, L"open", kReleaseUrl, nullptr, nullptr, SW_SHOWNORMAL);
             break;
         case SID_TH0:
         case SID_TH1:
@@ -7365,6 +7384,33 @@ static bool WriteReadme(const fs::path& dir)
     return ok && wrote == sz;
 }
 
+// 把编进资源里的「卸载程序」写出来。
+// 这个 uninst.exe 是单独的工程（..\Uninst）编出来的，只有一百来 KB，
+// 干的事就是问一句「真要卸吗」，然后把清理交给主程序的 -uninstall。
+static bool WriteUninst(const fs::path& dir)
+{
+    HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(3), RT_RCDATA);
+    if (!r) return false;
+    HGLOBAL g = LoadResource(nullptr, r);
+    DWORD sz = SizeofResource(nullptr, r);
+    const void* p = g ? LockResource(g) : nullptr;
+    if (!p || !sz) return false;
+
+    fs::path out = dir / L"uninst.exe";
+    HANDLE h = CreateFileW(out.c_str(), GENERIC_WRITE, 0, nullptr,
+                           CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD wrote = 0;
+    BOOL ok = WriteFile(h, p, sz, &wrote, nullptr);
+    CloseHandle(h);
+    if (!(ok && wrote == sz))
+    {
+        DeleteFileW(out.c_str());
+        return false;
+    }
+    return true;
+}
+
 static bool RegSetStr(HKEY root, const wchar_t* sub, const wchar_t* name, const wstring& val)
 {
     HKEY k = nullptr;
@@ -7405,6 +7451,7 @@ static wstring DoInstall(const wstring& dirIn)
     }
 
     WriteReadme(dir);       // 说明写不出来不算致命
+    bool hasUninst = WriteUninst(dir);   // 卸载程序尽量写，写不出来就把注册表指回主程序
 
     // 覆盖安装老版本（Inno 时代留下的）时，把那个 4 MB 多的卸载器顺手清掉
     const wchar_t* stale[] = { L"unins000.exe", L"unins000.dat", L"unins000.msg", L"unins001.exe" };
@@ -7414,6 +7461,8 @@ static wstring DoInstall(const wstring& dirIn)
     wchar_t buf[MAX_PATH] = {};
     wstring exe = target.wstring();
     wstring wd = dir.wstring();
+    wstring uninstExe = hasUninst ? (dir / L"uninst.exe").wstring() : exe;
+    wstring uninstArgs = hasUninst ? wstring() : wstring(L" -uninstall");
 
     if (SHGetFolderPathW(nullptr, CSIDL_DESKTOPDIRECTORY, nullptr, 0, buf) == S_OK)
         MakeShortcut((fs::path(buf) / L"XiaoChen Zip.lnk").wstring(), exe, L"", L"XiaoChen Zip", wd);
@@ -7425,7 +7474,7 @@ static wstring DoInstall(const wstring& dirIn)
         MakeShortcut((grp / L"XiaoChen Zip.lnk").wstring(), exe, L"", L"XiaoChen Zip", wd);
         MakeShortcut((grp / L"使用说明.lnk").wstring(), (dir / L"使用说明.txt").wstring(), L"",
                      L"使用说明", wd);
-        MakeShortcut((grp / L"卸载 XiaoChen Zip.lnk").wstring(), exe, L"-uninstall",
+        MakeShortcut((grp / L"卸载 XiaoChen Zip.lnk").wstring(), uninstExe, uninstArgs,
                      L"卸载 XiaoChen Zip", wd);
     }
 
@@ -7437,8 +7486,9 @@ static wstring DoInstall(const wstring& dirIn)
     RegSetStr(root, kUninstSub, L"Publisher", L"XiaoChen");
     RegSetStr(root, kUninstSub, L"DisplayIcon", exe);
     RegSetStr(root, kUninstSub, L"InstallLocation", wd);
-    RegSetStr(root, kUninstSub, L"UninstallString", L"\"" + exe + L"\" -uninstall");
-    RegSetStr(root, kUninstSub, L"QuietUninstallString", L"\"" + exe + L"\" -uninstall -quiet");
+    RegSetStr(root, kUninstSub, L"UninstallString", L"\"" + uninstExe + L"\"" + uninstArgs);
+    RegSetStr(root, kUninstSub, L"QuietUninstallString",
+              L"\"" + uninstExe + L"\"" + uninstArgs + L" -quiet");
     RegSetDword(root, kUninstSub, L"NoModify", 1);
     RegSetDword(root, kUninstSub, L"NoRepair", 1);
     RegSetDword(root, kUninstSub, L"EstimatedSize", 700);

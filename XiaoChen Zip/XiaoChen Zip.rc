@@ -3,9 +3,12 @@
 // 安装时释放的使用说明（安装包自己带一份，不依赖外部文件）
 2 RCDATA "..\安装包\使用说明.txt"
 
+// 安装时释放的卸载程序（独立小 exe，放在安装目录里，双击就能卸）
+3 RCDATA "..\\Uninst\\x64\\Release\\uninst.exe"
+
 1 VERSIONINFO
-FILEVERSION 2,1,0,0
-PRODUCTVERSION 2,1,0,0
+FILEVERSION 2,2,0,0
+PRODUCTVERSION 2,2,0,0
 FILEOS 0x4
 FILETYPE 0x1
 BEGIN
@@ -15,12 +18,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "XiaoChen"
             VALUE "FileDescription", "XiaoChen Zip"
-            VALUE "FileVersion", "2.1.0.0"
+            VALUE "FileVersion", "2.2.0.0"
             VALUE "InternalName", "XiaoChen Zip"
             VALUE "LegalCopyright", "Copyright (C) 2026 XiaoChen"
             VALUE "OriginalFilename", "XiaoChen Zip.exe"
             VALUE "ProductName", "XiaoChen Zip"
-            VALUE "ProductVersion", "2.1"
+            VALUE "ProductVersion", "2.2"
         END
     END
     BLOCK "VarFileInfo"

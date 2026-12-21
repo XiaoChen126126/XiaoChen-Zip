@@ -1,0 +1,30 @@
+#pragma code_page(65001)
+
+// 卸载程序的图标：深色底 + 敞口箱子 + 向上箭头（东西被取走）
+1 ICON "uninst.ico"
+
+1 VERSIONINFO
+FILEVERSION 2,2,0,0
+PRODUCTVERSION 2,2,0,0
+FILEOS 0x4
+FILETYPE 0x1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404b0"
+        BEGIN
+            VALUE "CompanyName", "XiaoChen"
+            VALUE "FileDescription", "XiaoChen Zip 卸载程序"
+            VALUE "FileVersion", "2.2.0.0"
+            VALUE "InternalName", "uninst"
+            VALUE "LegalCopyright", "Copyright (C) 2026 XiaoChen"
+            VALUE "OriginalFilename", "uninst.exe"
+            VALUE "ProductName", "XiaoChen Zip"
+            VALUE "ProductVersion", "2.2"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x804, 1200
+    END
+END

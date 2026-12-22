@@ -303,16 +303,16 @@
     <!-- ================= Hero ================= -->
     <section class="hero" style="padding-top:88px">
       <div>
-        <span class="pill"><span class="dot"></span> v2.2 · 2026-12-21 发布</span>
+        <span class="pill"><span class="dot"></span> v2.3 · 2026-12-22 发布</span>
         <h1>解压这件小事，<br><span class="grad">不该这么麻烦。</span></h1>
         <p class="lead">
-          一个 <b>603 KB</b> 的 Windows 压缩工具。解压 <b>50+ 种格式</b>，压缩 <b>18 种格式</b>，
+          一个 <b>614 KB</b> 的 Windows 压缩工具。解压 <b>50+ 种格式</b>，压缩 <b>18 种格式</b>，
           双击就能看清包里有什么，解之前让 <b>微软 Defender</b> 先扫一遍。
         </p>
         <div class="btns">
           <a class="btn btn-main" href="#download">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>
-            下载安装包 <span class="sz">1.38 MB</span>
+            下载安装包 <span class="sz">2.59 MB</span>
           </a>
           <a class="btn btn-ghost" href="#features">看看能干什么</a>
         </div>
@@ -354,7 +354,7 @@
         <div class="t">可压缩格式</div>
       </div>
       <div class="stat">
-        <div class="n">603<span>KB</span></div>
+        <div class="n">614<span>KB</span></div>
         <div class="t">程序本体（装完就这体积）</div>
       </div>
       <div class="stat">
@@ -488,8 +488,12 @@
 
       <div class="timeline">
         <div class="tl now reveal">
-          <div class="v">v2.2 <em>当前</em></div>
-          <p>装完带回独立卸载程序 <code>uninst.exe</code>（211 KB），双击就问一句再清干净；安装包换成“箱子里套箱子”的图标；设置里多了项目主页入口。</p>
+          <div class="v">v2.3 <em>当前</em></div>
+          <p>修好了“双击压缩包弹出安装程序”——以前安装时把「打开方式」写成了安装包自己，现在指向装在目录里的程序，每次启动还会自查一遍；安装包回到 Inno Setup 标准向导；三个图标分开：安装包箱套箱、程序是带拉链的压缩包、卸载器是垃圾桶。</p>
+        </div>
+        <div class="tl reveal">
+          <div class="v">v2.2</div>
+          <p>装完带回独立卸载程序 <code>uninst.exe</code>，双击就问一句再清干净；设置里多了项目主页入口。</p>
         </div>
         <div class="tl reveal">
           <div class="v">v2.1</div>
@@ -530,24 +534,24 @@
         <p class="sec-sub">两个包内容一样，区别只是装不装。签名证书是自签的，首次运行 Windows 可能提示“未知发布者”，点“更多信息 → 仍要运行”即可。</p>
 
         <div class="dl-grid">
-          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-v2.2-Setup-signed.exe">
+          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-v2.3-Setup-signed.exe">
             <div class="top">
               <span class="name">安装包</span>
               <span class="badge">推荐</span>
             </div>
-            <div class="desc">双击进安装向导，装到 Program Files，建桌面和开始菜单快捷方式，注册右键打开方式。安装包是「箱子里套箱子」图标，装到目录里的程序是正常单箱子图标——里面带的是完整程序，不是安装器副本。</div>
-            <div class="file">XiaoChen-Zip-v2.2-Setup-signed.exe · 1,446,632 字节</div>
-            <div class="sha">SHA256 e0213b9587e2f883b054dc34fabe87229374e60dc2de9eca3531e1fc2c7cbe2d</div>
+            <div class="desc">Inno Setup 标准安装向导：选语言、选路径、下一步下一步。装到 Program Files，建桌面和开始菜单快捷方式，并自动把压缩包关联到这个程序（不会再弹安装向导）。安装包是「箱子里套箱子」图标，装出来的程序是带拉链的压缩包图标。</div>
+            <div class="file">XiaoChen-Zip-v2.3-Setup-signed.exe · 2,712,240 字节</div>
+            <div class="sha">SHA256 24f50a65b9a50bf050d366379b36fef2609e136dd957e84350aef87d8df03dd3</div>
           </a>
 
-          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-v2.2-Portable-signed.exe">
+          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-v2.3-Portable-signed.exe">
             <div class="top">
               <span class="name">绿色版</span>
               <span class="badge">免安装</span>
             </div>
             <div class="desc">单文件，放哪都能跑，不写注册表也不建快捷方式。放 U 盘里带着走。</div>
-            <div class="file">XiaoChen-Zip-v2.2-Portable-signed.exe · 603,880 字节</div>
-            <div class="sha">SHA256 8530a0cd052d7dc029bebffbb2e09d9b6b1336a2ad434215bbea700eb002e6f5</div>
+            <div class="file">XiaoChen-Zip-v2.3-Portable-signed.exe · 628,968 字节</div>
+            <div class="sha">SHA256 19f830cfc8f825c99da8a0e10e5db3c307d64d1be7d519b864ec84efcde724f1</div>
           </a>
         </div>
       </div>
@@ -556,7 +560,7 @@
 
   <footer>
     <div class="wrap">
-      <div>© 2026 XiaoChen · XiaoChen Zip v2.2</div>
+      <div>© 2026 XiaoChen · XiaoChen Zip v2.3</div>
       <div>
         <a href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases" target="_blank" rel="noopener">全部版本</a>
         &nbsp;·&nbsp;

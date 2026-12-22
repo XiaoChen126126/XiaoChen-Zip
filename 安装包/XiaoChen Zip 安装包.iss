@@ -7,7 +7,7 @@
 ;       程序里还能在「设置」里切换全部 15 种界面语言（含越南语、印尼语）。
 
 #define AppName "XiaoChen Zip"
-#define AppVersion "2.1"
+#define AppVersion "2.3"
 #define AppPublisher "XiaoChen"
 #define AppExeName "XiaoChen Zip.exe"
 ; 卸载走程序自己的 -uninstall，不再生成 4 MB 的 unins000.exe
@@ -19,7 +19,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
-VersionInfoVersion=2.1.0.0
+VersionInfoVersion=2.3.0.0
 VersionInfoDescription={#AppName} 安装程序
 VersionInfoProductName={#AppName}
 DefaultDirName={autopf}\{#AppName}
@@ -35,7 +35,7 @@ ShowLanguageDialog=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-SetupIconFile=..\XiaoChen Zip\app.ico
+SetupIconFile=..\XiaoChen Zip\setup.ico
 OutputDir={#SourcePath}
 OutputBaseFilename=XiaoChen Zip v{#AppVersion} 安装包
 SetupLogging=yes
@@ -140,6 +140,8 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:Tas
 
 [Files]
 Source: "..\XiaoChen Zip\x64\Release\XiaoChen Zip.exe"; DestDir: "{app}"; Flags: ignoreversion
+; 卸载程序是自研的小 exe（211 KB，带垃圾桶图标），Inno 自己的 unins000 有 4 MB 多，不用它
+Source: "..\Uninst\x64\Release\uninst.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "使用说明.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
@@ -152,7 +154,7 @@ Type: files; Name: "{app}\unins001.exe"
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"
 Name: "{group}\{cm:UserGuide}"; Filename: "{app}\使用说明.txt"
-Name: "{group}\{cm:Uninstall}"; Filename: "{app}\{#AppExeName}"; Parameters: "-uninstall"
+Name: "{group}\{cm:Uninstall}"; Filename: "{app}\uninst.exe"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Registry]
@@ -162,8 +164,8 @@ Root: HKLM; Subkey: "{#UninstKey}"; ValueType: string; ValueName: "DisplayVersio
 Root: HKLM; Subkey: "{#UninstKey}"; ValueType: string; ValueName: "Publisher";       ValueData: "{#AppPublisher}"
 Root: HKLM; Subkey: "{#UninstKey}"; ValueType: string; ValueName: "DisplayIcon";     ValueData: "{app}\{#AppExeName},0"
 Root: HKLM; Subkey: "{#UninstKey}"; ValueType: string; ValueName: "InstallLocation"; ValueData: "{app}"
-Root: HKLM; Subkey: "{#UninstKey}"; ValueType: string; ValueName: "UninstallString"; ValueData: """{app}\{#AppExeName}"" -uninstall"
-Root: HKLM; Subkey: "{#UninstKey}"; ValueType: string; ValueName: "QuietUninstallString"; ValueData: """{app}\{#AppExeName}"" -uninstall -quiet"
+Root: HKLM; Subkey: "{#UninstKey}"; ValueType: string; ValueName: "UninstallString"; ValueData: """{app}\uninst.exe"""
+Root: HKLM; Subkey: "{#UninstKey}"; ValueType: string; ValueName: "QuietUninstallString"; ValueData: """{app}\uninst.exe"" -quiet"
 Root: HKLM; Subkey: "{#UninstKey}"; ValueType: dword;  ValueName: "NoModify";       ValueData: "1"
 Root: HKLM; Subkey: "{#UninstKey}"; ValueType: dword;  ValueName: "NoRepair";       ValueData: "1"
 Root: HKLM; Subkey: "{#UninstKey}"; ValueType: dword;  ValueName: "EstimatedSize";  ValueData: "700"
@@ -200,6 +202,8 @@ Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "l
 Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "lang"; String: "14"; Languages: turkish
 
 [Run]
+; 先让程序把「打开方式」注册成安装目录里的这个程序（不是安装包自己），否则双击压缩包会弹安装向导
+Filename: "{app}\{#AppExeName}"; Parameters: "-assoc"; Flags: runhidden waituntilterminated
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
 
 [End of file.]

@@ -3104,11 +3104,12 @@ static bool AssocRegistered()
 }
 
 // 只写 HKCU，不需要管理员权限；不抢默认关联，只往「打开方式」里加一项
-static bool ApplyAssoc(bool on)
+// exeIn 为空时用自己；安装流程要传「装到目录里的那个程序」，不能传安装包自己
+static bool ApplyAssoc(bool on, const wstring& exeIn = wstring())
 {
     wstring base = L"Software\\Classes\\";
-    wstring exe = ExePath();
-    wstring appKey = base + L"Applications\\" + ExeName();
+    wstring exe = exeIn.empty() ? ExePath() : exeIn;
+    wstring appKey = base + L"Applications\\" + fs::path(exe).filename().wstring();
 
     if (on)
     {
@@ -3143,6 +3144,58 @@ static bool ApplyAssoc(bool on)
 
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     return true;
+}
+
+// 读一个字符串注册表值，读不到返回 false
+static bool RegReadStr(HKEY root, const wchar_t* sub, const wchar_t* name, wstring& out)
+{
+    HKEY k = nullptr;
+    if (RegOpenKeyExW(root, sub, 0, KEY_READ, &k) != ERROR_SUCCESS)
+        return false;
+    wchar_t buf[2048] = {};
+    DWORD sz = sizeof(buf) - sizeof(wchar_t), type = 0;
+    LONG rc = RegQueryValueExW(k, name, nullptr, &type, (LPBYTE)buf, &sz);
+    RegCloseKey(k);
+    if (rc != ERROR_SUCCESS)
+        return false;
+    out = buf;
+    return true;
+}
+
+// 自己是不是躺在安装目录里（只有装好的那份才去管关联，绿色版从 U 盘跑不动它）
+static bool LooksInstalled()
+{
+    const wchar_t* sub =
+        L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{DC745778-082C-4E80-9E52-91E668519490}_is1";
+    wstring selfDir = fs::path(ExePath()).parent_path().wstring();
+    while (!selfDir.empty() && (selfDir.back() == L'\\' || selfDir.back() == L'/')) selfDir.pop_back();
+
+    const HKEY roots[2] = { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE };
+    for (HKEY r : roots)
+    {
+        wstring loc;
+        if (!RegReadStr(r, sub, L"InstallLocation", loc)) continue;
+        while (!loc.empty() && (loc.back() == L'\\' || loc.back() == L'/')) loc.pop_back();
+        if (_wcsicmp(loc.c_str(), selfDir.c_str()) == 0) return true;
+    }
+    return false;
+}
+
+// 关联自愈：以前安装时把「安装包自己」写进了打开方式，
+// 结果双击压缩包会弹出安装向导。每次启动顺手核对，指错了就改回自己。
+static void FixAssocIfWrong()
+{
+    wstring cmd;
+    if (!RegReadStr(HKEY_CURRENT_USER, L"Software\\Classes\\XiaoChenZip.Archive\\shell\\open\\command",
+                    nullptr, cmd))
+        return;                           // 本来就没注册，不用管
+    if (!LooksInstalled())
+        return;                           // 不是装好的那份，别乱改
+
+    wstring want = L"\"" + ExePath() + L"\" \"%1\"";
+    if (_wcsicmp(cmd.c_str(), want.c_str()) == 0)
+        return;
+    ApplyAssoc(true);
 }
 
 // ---------------------------------------------------------------- 病毒扫描（Windows Defender）
@@ -4174,7 +4227,7 @@ static const int SET_W = 620;
 static const int SET_H = 1006;
 
 // ---------------------------------------------------------------- 检查更新
-static const wchar_t* kAppVer    = L"2.2";
+static const wchar_t* kAppVer    = L"2.3";
 static const wchar_t* kReleaseUrl = L"https://github.com/XiaoChen126126/XiaoChen-Zip/releases";
 
 // "v1.9.2" / "1.9" → 数字串，方便逐段比大小
@@ -7516,7 +7569,9 @@ static wstring DoInstall(const wstring& dirIn)
                      L"卸载 XiaoChen Zip", wd);
     }
 
-    ApplyAssoc(true);
+    // 关联要指向「装到目录里的程序」，不能指向安装包自己——
+    // 以前这里用的是 ExePath()，装完双击压缩包会把安装包调起来弹安装向导。
+    ApplyAssoc(true, target.wstring());
 
     HKEY root = IsElevatedNow() ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER;
     RegSetStr(root, kUninstSub, L"DisplayName", L"XiaoChen Zip");
@@ -7980,6 +8035,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
     }
 
     LoadSettings();
+
+    // 装好之后自动核对「打开压缩包」指向的程序是不是自己，指错了就修回来
+    FixAssocIfWrong();
 
     // 双击自己生成的自解压 exe：只开一个小窗解压，不走整套主界面
     if (DetectSfx())

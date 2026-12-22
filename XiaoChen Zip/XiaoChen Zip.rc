@@ -17,8 +17,8 @@
 #endif
 
 1 VERSIONINFO
-FILEVERSION 2,2,0,0
-PRODUCTVERSION 2,2,0,0
+FILEVERSION 2,3,0,0
+PRODUCTVERSION 2,3,0,0
 FILEOS 0x4
 FILETYPE 0x1
 BEGIN
@@ -28,12 +28,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "XiaoChen"
             VALUE "FileDescription", "XiaoChen Zip"
-            VALUE "FileVersion", "2.2.0.0"
+            VALUE "FileVersion", "2.3.0.0"
             VALUE "InternalName", "XiaoChen Zip"
             VALUE "LegalCopyright", "Copyright (C) 2026 XiaoChen"
             VALUE "OriginalFilename", "XiaoChen Zip.exe"
             VALUE "ProductName", "XiaoChen Zip"
-            VALUE "ProductVersion", "2.2"
+            VALUE "ProductVersion", "2.3"
         END
     END
     BLOCK "VarFileInfo"

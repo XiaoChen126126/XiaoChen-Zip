@@ -30,6 +30,9 @@
 #include <algorithm>
 #include <functional>
 #include <thread>
+#include <map>
+#include <set>
+#include <numeric>
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
@@ -1081,6 +1084,8 @@ struct ZipEntry
     wstring name;
     u64 compressed = 0;
     u64 original = 0;
+    unsigned flags = 0;     // 中央目录里的通用标志位（bit0 = 加密）
+    unsigned crc = 0;       // 条目的 CRC32，用来判断两个条目内容是否可能相同
 };
 
 struct ZipInfo
@@ -1209,6 +1214,8 @@ static bool ReadZipInfo(const fs::path& zip, ZipInfo& info, wstring& err)
         e.name = BytesToWide(cd, pos + 46, nameLen);
         e.compressed = comp == 0xFFFFFFFFu ? 0 : (u64)comp;
         e.original = rawSize == 0xFFFFFFFFu ? 0 : (u64)rawSize;
+        e.flags = Rd16(cd, pos + 8);
+        e.crc = Rd32(cd, pos + 16);
 
         info.entries.push_back(e);
         info.totalCompressed += e.compressed;
@@ -3372,6 +3379,1584 @@ static int Repair(const fs::path& archive)
     return 0;
 }
 
+// ================================================================ 高级工具箱（v2.5）
+//
+// 这里是一整套自研的进阶能力：分卷、保险库、增量备份、对比、校验、画像、搜索、体检。
+// 关于「能不能接 ChatGPT」：压缩、校验、体检这类活不需要大模型，接外部 API 反而要联网、
+// 要 API Key、要按次付费，还会把用户文件内容传到别人的服务器上。所以这里的「智能」
+// 用本地规则引擎实现（按内容构成打分推荐格式与强度），完全离线、零费用、文件不出本机。
+// 下面所有功能都只依赖 Windows 自带组件（bcrypt 做哈希、CryptProtectData 做加密、
+// bsdtar 做打包），不引入任何第三方库。
+
+#pragma comment(lib, "crypt32.lib")
+
+static wstring WideOfUtf8(const std::string& s)
+{
+    if (s.empty()) return wstring();
+    int len = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), nullptr, 0);
+    if (len <= 0) return wstring();
+    wstring w((size_t)len, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), w.data(), len);
+    return w;
+}
+
+// ---- SHA-256（BCrypt，系统自带实现）
+static std::string Sha256Bytes(const void* data, size_t size, bool& ok)
+{
+    ok = false;
+    BCRYPT_ALG_HANDLE alg = nullptr;
+    BCRYPT_HASH_HANDLE h = nullptr;
+    DWORD objLen = 0, hashLen = 0, cb = 0;
+    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0)
+        return std::string();
+
+    bool good = BCryptGetProperty(alg, BCRYPT_OBJECT_LENGTH, (PUCHAR)&objLen, sizeof(objLen), &cb, 0) >= 0
+             && BCryptGetProperty(alg, BCRYPT_HASH_LENGTH, (PUCHAR)&hashLen, sizeof(hashLen), &cb, 0) >= 0;
+    std::vector<unsigned char> obj, hash;
+    if (good)
+    {
+        obj.resize(objLen);
+        hash.resize(hashLen);
+        good = BCryptCreateHash(alg, &h, obj.data(), objLen, nullptr, 0, 0) >= 0;
+    }
+    if (good && size)
+        good = BCryptHashData(h, (PUCHAR)data, (ULONG)size, 0) >= 0;
+    if (good)
+        good = BCryptFinishHash(h, hash.data(), hashLen, 0) >= 0;
+
+    if (h) BCryptDestroyHash(h);
+    if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+    if (!good) return std::string();
+
+    static const char* hx = "0123456789abcdef";
+    std::string out;
+    out.reserve(hashLen * 2);
+    for (unsigned char c : hash)
+    {
+        out.push_back(hx[c >> 4]);
+        out.push_back(hx[c & 0x0F]);
+    }
+    ok = true;
+    return out;
+}
+
+static std::string Sha256File(const fs::path& p, bool& ok, u64* bytesOut = nullptr)
+{
+    ok = false;
+    std::ifstream f(p, std::ios::binary);
+    if (!f) return std::string();
+
+    BCRYPT_ALG_HANDLE alg = nullptr;
+    BCRYPT_HASH_HANDLE h = nullptr;
+    DWORD objLen = 0, hashLen = 0, cb = 0;
+    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0)
+        return std::string();
+
+    bool good = BCryptGetProperty(alg, BCRYPT_OBJECT_LENGTH, (PUCHAR)&objLen, sizeof(objLen), &cb, 0) >= 0
+             && BCryptGetProperty(alg, BCRYPT_HASH_LENGTH, (PUCHAR)&hashLen, sizeof(hashLen), &cb, 0) >= 0;
+    std::vector<unsigned char> obj, hash;
+    if (good)
+    {
+        obj.resize(objLen);
+        hash.resize(hashLen);
+        good = BCryptCreateHash(alg, &h, obj.data(), objLen, nullptr, 0, 0) >= 0;
+    }
+
+    std::vector<char> buf(1 << 20);
+    u64 total = 0;
+    while (good && f)
+    {
+        f.read(buf.data(), (std::streamsize)buf.size());
+        std::streamsize n = f.gcount();
+        if (n <= 0) break;
+        total += (u64)n;
+        good = BCryptHashData(h, (PUCHAR)buf.data(), (ULONG)n, 0) >= 0;
+    }
+    if (good)
+        good = BCryptFinishHash(h, hash.data(), hashLen, 0) >= 0;
+
+    if (h) BCryptDestroyHash(h);
+    if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+    if (bytesOut) *bytesOut = total;
+    if (!good) return std::string();
+
+    static const char* hx = "0123456789abcdef";
+    std::string out;
+    out.reserve(hashLen * 2);
+    for (unsigned char c : hash)
+    {
+        out.push_back(hx[c >> 4]);
+        out.push_back(hx[c & 0x0F]);
+    }
+    ok = true;
+    return out;
+}
+
+// ---- Base64 / DPAPI：保险库里存的是「只有当前 Windows 账户能解开」的密文
+static std::string B64Enc(const std::string& in)
+{
+    if (in.empty()) return std::string();
+    DWORD n = 0;
+    if (!CryptBinaryToStringA((const BYTE*)in.data(), (DWORD)in.size(),
+                              CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, nullptr, &n))
+        return std::string();
+    std::string out((size_t)n, '\0');
+    if (!CryptBinaryToStringA((const BYTE*)in.data(), (DWORD)in.size(),
+                              CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, out.data(), &n))
+        return std::string();
+    while (!out.empty() && out.back() == '\0') out.pop_back();
+    return out;
+}
+
+static std::string B64Dec(const std::string& in)
+{
+    if (in.empty()) return std::string();
+    DWORD n = 0;
+    if (!CryptStringToBinaryA(in.c_str(), (DWORD)in.size(), CRYPT_STRING_BASE64, nullptr, &n, nullptr, nullptr))
+        return std::string();
+    std::string out((size_t)n, '\0');
+    if (!CryptStringToBinaryA(in.c_str(), (DWORD)in.size(), CRYPT_STRING_BASE64,
+                              (BYTE*)out.data(), &n, nullptr, nullptr))
+        return std::string();
+    out.resize(n);
+    return out;
+}
+
+static bool ProtectBlob(const std::string& plain, std::string& out)
+{
+    DATA_BLOB in{};
+    in.pbData = (BYTE*)plain.data();
+    in.cbData = (DWORD)plain.size();
+    DATA_BLOB enc{};
+    if (!CryptProtectData(&in, L"XiaoChen Zip 密码保险库", nullptr, nullptr, nullptr,
+                          CRYPTPROTECT_UI_FORBIDDEN, &enc))
+        return false;
+    out.assign((const char*)enc.pbData, (size_t)enc.cbData);
+    LocalFree(enc.pbData);
+    return true;
+}
+
+static bool UnprotectBlob(const std::string& blob, std::string& out)
+{
+    if (blob.empty()) return false;
+    DATA_BLOB in{};
+    in.pbData = (BYTE*)blob.data();
+    in.cbData = (DWORD)blob.size();
+    DATA_BLOB dec{};
+    if (!CryptUnprotectData(&in, nullptr, nullptr, nullptr, nullptr,
+                            CRYPTPROTECT_UI_FORBIDDEN, &dec))
+        return false;
+    out.assign((const char*)dec.pbData, (size_t)dec.cbData);
+    LocalFree(dec.pbData);
+    return true;
+}
+
+// ---- 工具箱自己的配置（与 settings.ini 放同一目录，互不干扰）
+struct ProCfg
+{
+    int     volMB = 100;        // 分卷大小
+    wstring bakSrc, bakDst;     // 备份源 / 目标
+    int     bakDays = 1;        // 每几天跑一次
+    int     bakKeep = 5;        // 保留几份
+    bool    bakOn = false;      // 计划备份开没开
+    wstring bakLast;            // 上次执行的日期（yyyy-mm-dd）
+    bool    vaultAuto = true;   // 打开加密包时先用保险库里的密码试一次
+};
+
+static ProCfg g_pro;
+
+static wstring ProIniFile()
+{
+    wstring s = SettingsFile();
+    size_t cut = s.find_last_of(L'\\');
+    if (cut == wstring::npos) return s + L".pro.ini";
+    return s.substr(0, cut) + L"\\pro.ini";
+}
+
+static void LoadProCfg()
+{
+    wstring f = ProIniFile();
+    StripIniBom(f);
+    g_pro.volMB = (int)GetPrivateProfileIntW(L"pro", L"volMB", 100, f.c_str());
+    if (g_pro.volMB < 1) g_pro.volMB = 1;
+    if (g_pro.volMB > 4096) g_pro.volMB = 4096;
+
+    g_pro.bakDays = (int)GetPrivateProfileIntW(L"pro", L"bakDays", 1, f.c_str());
+    if (g_pro.bakDays < 1) g_pro.bakDays = 1;
+    g_pro.bakKeep = (int)GetPrivateProfileIntW(L"pro", L"bakKeep", 5, f.c_str());
+    if (g_pro.bakKeep < 1) g_pro.bakKeep = 1;
+    g_pro.bakOn = GetPrivateProfileIntW(L"pro", L"bakOn", 0, f.c_str()) != 0;
+    g_pro.vaultAuto = GetPrivateProfileIntW(L"pro", L"vaultAuto", 1, f.c_str()) != 0;
+
+    wchar_t buf[MAX_PATH * 2] = {};
+    GetPrivateProfileStringW(L"pro", L"bakSrc", L"", buf, MAX_PATH * 2, f.c_str());
+    g_pro.bakSrc = buf;
+    GetPrivateProfileStringW(L"pro", L"bakDst", L"", buf, MAX_PATH * 2, f.c_str());
+    g_pro.bakDst = buf;
+    wchar_t buf2[64] = {};
+    GetPrivateProfileStringW(L"pro", L"bakLast", L"", buf2, 64, f.c_str());
+    g_pro.bakLast = buf2;
+}
+
+static void SaveProCfg()
+{
+    wstring f = ProIniFile();
+    WritePrivateProfileStringW(L"pro", L"volMB", std::to_wstring(g_pro.volMB).c_str(), f.c_str());
+    WritePrivateProfileStringW(L"pro", L"bakSrc", g_pro.bakSrc.c_str(), f.c_str());
+    WritePrivateProfileStringW(L"pro", L"bakDst", g_pro.bakDst.c_str(), f.c_str());
+    WritePrivateProfileStringW(L"pro", L"bakDays", std::to_wstring(g_pro.bakDays).c_str(), f.c_str());
+    WritePrivateProfileStringW(L"pro", L"bakKeep", std::to_wstring(g_pro.bakKeep).c_str(), f.c_str());
+    WritePrivateProfileStringW(L"pro", L"bakOn", g_pro.bakOn ? L"1" : L"0", f.c_str());
+    WritePrivateProfileStringW(L"pro", L"bakLast", g_pro.bakLast.c_str(), f.c_str());
+    WritePrivateProfileStringW(L"pro", L"vaultAuto", g_pro.vaultAuto ? L"1" : L"0", f.c_str());
+}
+
+// ---- 密码保险库
+struct VaultEntry
+{
+    wstring key;    // 压缩包名（可以写 *.zip 这样的后缀通配，也可以写 * 当通用密码）
+    wstring pass;
+};
+
+static vector<VaultEntry> g_vault;
+static bool g_vaultLoaded = false;
+
+static wstring VaultFile()
+{
+    wstring s = SettingsFile();
+    size_t cut = s.find_last_of(L'\\');
+    if (cut == wstring::npos) return s + L".vault.dat";
+    return s.substr(0, cut) + L"\\vault.dat";
+}
+
+static void VaultLoad()
+{
+    if (g_vaultLoaded) return;
+    g_vaultLoaded = true;
+    g_vault.clear();
+
+    std::ifstream f(fs::path(VaultFile()), std::ios::binary);
+    if (!f) return;
+    std::string blob((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    f.close();
+
+    std::string plain;
+    if (!UnprotectBlob(blob, plain)) return;
+
+    size_t pos = 0;
+    while (pos < plain.size())
+    {
+        size_t nl = plain.find('\n', pos);
+        if (nl == std::string::npos) nl = plain.size();
+        std::string line = plain.substr(pos, nl - pos);
+        pos = nl + 1;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        size_t tab = line.find('\t');
+        if (tab == std::string::npos) continue;
+        VaultEntry e;
+        e.key = WideOfUtf8(line.substr(0, tab));
+        e.pass = WideOfUtf8(line.substr(tab + 1));
+        if (!e.key.empty() && !e.pass.empty())
+            g_vault.push_back(e);
+    }
+}
+
+static void VaultSave()
+{
+    g_vaultLoaded = true;
+    std::string plain;
+    for (const auto& e : g_vault)
+    {
+        plain += Utf8Of(e.key);
+        plain += '\t';
+        plain += Utf8Of(e.pass);
+        plain += '\n';
+    }
+
+    std::error_code ec;
+    fs::path file(VaultFile());
+    if (!file.parent_path().empty())
+        fs::create_directories(file.parent_path(), ec);
+
+    std::string blob;
+    if (!plain.empty() && !ProtectBlob(plain, blob))
+        return;
+
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    if (!out) return;
+    out.write(blob.data(), (std::streamsize)blob.size());
+}
+
+static void VaultSet(const wstring& key, const wstring& pass)
+{
+    VaultLoad();
+    for (auto& e : g_vault)
+    {
+        if (_wcsicmp(e.key.c_str(), key.c_str()) == 0)
+        {
+            e.pass = pass;
+            VaultSave();
+            return;
+        }
+    }
+    g_vault.push_back(VaultEntry{ key, pass });
+    VaultSave();
+}
+
+static void VaultRemove(const wstring& key)
+{
+    VaultLoad();
+    for (size_t i = 0; i < g_vault.size(); ++i)
+    {
+        if (_wcsicmp(g_vault[i].key.c_str(), key.c_str()) == 0)
+        {
+            g_vault.erase(g_vault.begin() + (long long)i);
+            VaultSave();
+            return;
+        }
+    }
+}
+
+// 按压缩包名去保险库里找密码：先精确名，再不带扩展名的名字，最后通配后缀，最后通用项
+static bool VaultLookup(const wstring& archivePath, wstring& pass)
+{
+    if (archivePath.empty()) return false;
+    VaultLoad();
+    if (g_vault.empty()) return false;
+
+    wstring name = fs::path(archivePath).filename().wstring();
+    wstring stem = fs::path(archivePath).stem().wstring();
+    wstring lower = name;
+    for (auto& ch : lower) ch = towlower(ch);
+
+    wstring generic;
+    for (const auto& e : g_vault)
+    {
+        if (e.key == L"*") { generic = e.pass; continue; }
+        if (_wcsicmp(e.key.c_str(), name.c_str()) == 0 || _wcsicmp(e.key.c_str(), stem.c_str()) == 0)
+        {
+            pass = e.pass;
+            return true;
+        }
+        if (!e.key.empty() && e.key[0] == L'*')
+        {
+            wstring tail = e.key.substr(1);
+            for (auto& ch : tail) ch = towlower(ch);
+            if (lower.size() >= tail.size() &&
+                lower.compare(lower.size() - tail.size(), tail.size(), tail) == 0)
+            {
+                pass = e.pass;
+                return true;
+            }
+        }
+    }
+    if (!generic.empty())
+    {
+        pass = generic;
+        return true;
+    }
+    return false;
+}
+
+// ---- 分卷压缩 / 合并
+// 切出来的文件叫 xxx.zip.001 / .002 ……，旁边附一份 xxx.zip.xzvol.txt 说明。
+// 这样别的电脑上即使没装本程序，也能把 .001 起头的几个文件按顺序拼回去。
+static int SplitPackage(const fs::path& pkg, int mbPerPart)
+{
+    std::error_code ec;
+    if (!fs::exists(pkg, ec))
+    {
+        Line(FmtS(Tr(L"找不到要分卷的文件：%s"), { pkg.wstring() }));
+        return 1;
+    }
+
+    u64 total = (u64)fs::file_size(pkg, ec);
+    u64 partSize = (u64)mbPerPart * 1024ull * 1024ull;
+    if (partSize == 0) partSize = 100ull * 1024ull * 1024ull;
+    if (total <= partSize)
+    {
+        Line(FmtS(Tr(L"整个包只有 %s，没超过一卷的大小，不用分卷。"), { SizeText(total) }));
+        return 0;
+    }
+
+    std::ifstream in(pkg, std::ios::binary);
+    if (!in)
+    {
+        Line(Tr(L"打不开这个文件。"));
+        return 1;
+    }
+
+    u64 done = 0;
+    int index = 0;
+    vector<fs::path> parts;
+    std::vector<char> buf((size_t)std::min<u64>(partSize, 8ull * 1024ull * 1024ull));
+
+    while (done < total)
+    {
+        wchar_t num[16];
+        swprintf_s(num, 16, L".%03d", ++index);
+        fs::path part = fs::path(pkg.wstring() + num);
+        std::ofstream out(part, std::ios::binary | std::ios::trunc);
+        if (!out)
+        {
+            Line(FmtS(Tr(L"写不了分卷：%s"), { part.wstring() }));
+            return 1;
+        }
+
+        u64 left = std::min<u64>(partSize, total - done);
+        while (left > 0)
+        {
+            size_t want = (size_t)std::min<u64>(left, (u64)buf.size());
+            in.read(buf.data(), (std::streamsize)want);
+            std::streamsize got = in.gcount();
+            if (got <= 0) break;
+            out.write(buf.data(), got);
+            left -= (u64)got;
+            done += (u64)got;
+        }
+        out.close();
+        parts.push_back(part);
+
+        PostStatus(FmtS(Tr(L"正在分卷 %s / %s"),
+                        { SizeText(done), SizeText(total) }));
+    }
+    in.close();
+
+    bool ok = false;
+    std::string sha = Sha256File(pkg, ok);
+
+    fs::path note(pkg.wstring() + L".xzvol.txt");
+    {
+        std::ofstream nf(note, std::ios::binary | std::ios::trunc);
+        if (nf)
+        {
+            std::string text;
+            text += "XiaoChen Zip 分卷包说明\r\n";
+            text += "原始文件: " + Utf8Of(pkg.filename().wstring()) + "\r\n";
+            text += "分卷数: " + std::to_string(parts.size()) + "\r\n";
+            text += "每卷大小: " + std::to_string(mbPerPart) + " MB\r\n";
+            text += "总字节: " + std::to_string(total) + "\r\n";
+            text += "SHA256: " + (ok ? sha : std::string("(未计算)")) + "\r\n";
+            text += "合并方法: 把 .001 .002 ... 按顺序拼回一个文件即可（本程序「分卷合并」可一键完成）。\r\n";
+            nf.write(text.data(), (std::streamsize)text.size());
+        }
+    }
+
+    Line(Tr(L"分卷完成"));
+    Line(FmtS(Tr(L"切成 %s 卷，每卷 %s"), { std::to_wstring(parts.size()), SizeText(partSize) }));
+    Line(FmtS(Tr(L"第一卷：%s"), { parts.front().wstring() }));
+    Line(FmtS(Tr(L"说明文件：%s"), { note.wstring() }));
+    if (ok)
+        Line(L"SHA256: " + wstring(sha.begin(), sha.end()));
+
+    g_lastOutput = parts.front().wstring();
+    return 0;
+}
+
+// 从任意一个分卷（.001 / .002 …）反推卷列表；返回是否找到
+static bool CollectVolumes(const fs::path& any, fs::path& base, vector<fs::path>& parts)
+{
+    parts.clear();
+    wstring p = any.wstring();
+
+    // 去掉末尾的 .NNN
+    size_t dot = p.find_last_of(L'.');
+    if (dot == wstring::npos) return false;
+    wstring tail = p.substr(dot + 1);
+    if (tail.size() != 3) return false;
+    for (wchar_t ch : tail)
+        if (!iswdigit(ch)) return false;
+    base = fs::path(p.substr(0, dot));
+
+    std::error_code ec;
+    for (int i = 1; i <= 9999; ++i)
+    {
+        wchar_t num[16];
+        swprintf_s(num, 16, L".%03d", i);
+        fs::path cand(base.wstring() + num);
+        if (!fs::exists(cand, ec)) break;
+        parts.push_back(cand);
+    }
+    return !parts.empty();
+}
+
+static bool LooksLikeVolume(const fs::path& p)
+{
+    fs::path base;
+    vector<fs::path> parts;
+    return CollectVolumes(p, base, parts);
+}
+
+static int MergeVolumes(const fs::path& firstPart, fs::path outOverride = fs::path())
+{
+    fs::path base;
+    vector<fs::path> parts;
+    if (!CollectVolumes(firstPart, base, parts))
+    {
+        Line(Tr(L"这不是分卷文件：文件名需要以 .001 这样的三位数字结尾。"));
+        return 1;
+    }
+
+    std::error_code ec;
+    fs::path out = outOverride.empty() ? UniquePath(base) : outOverride;
+    std::ofstream dst(out, std::ios::binary | std::ios::trunc);
+    if (!dst)
+    {
+        Line(FmtS(Tr(L"写不了输出文件：%s"), { out.wstring() }));
+        return 1;
+    }
+
+    u64 total = 0;
+    for (size_t i = 0; i < parts.size(); ++i)
+    {
+        std::ifstream in(parts[i], std::ios::binary);
+        if (!in)
+        {
+            Line(FmtS(Tr(L"读不了这个分卷：%s"), { parts[i].wstring() }));
+            return 1;
+        }
+        std::vector<char> buf(1 << 20);
+        while (in)
+        {
+            in.read(buf.data(), (std::streamsize)buf.size());
+            std::streamsize n = in.gcount();
+            if (n <= 0) break;
+            dst.write(buf.data(), n);
+            total += (u64)n;
+        }
+        PostStatus(FmtS(Tr(L"正在合并第 %s / %s 卷"),
+                        { std::to_wstring(i + 1), std::to_wstring(parts.size()) }));
+    }
+    dst.close();
+
+    Line(Tr(L"分卷合并完成"));
+    Line(FmtS(Tr(L"合入 %s 卷，还原出 %s"), { std::to_wstring(parts.size()), SizeText(total) }));
+    Line(FmtS(Tr(L"输出：%s"), { out.wstring() }));
+
+    // 说明文件里记了原始 SHA256，顺手核对一遍
+    fs::path note(base.wstring() + L".xzvol.txt");
+    if (fs::exists(note, ec))
+    {
+        std::ifstream nf(note, std::ios::binary);
+        std::string text((std::istreambuf_iterator<char>(nf)), std::istreambuf_iterator<char>());
+        std::string want;
+        size_t pos = text.find("SHA256:");
+        if (pos != std::string::npos)
+        {
+            pos += 7;
+            while (pos < text.size() && (text[pos] == ' ' || text[pos] == '\t')) ++pos;
+            while (pos < text.size() && isxdigit((unsigned char)text[pos]))
+                want.push_back(text[pos++]);
+        }
+        bool ok = false;
+        std::string got = Sha256File(out, ok);
+        if (ok && want.size() == 64)
+        {
+            if (_stricmp(got.c_str(), want.c_str()) == 0)
+                Line(Tr(L"校验通过：内容和分卷前的原始包完全一致"));
+            else
+            {
+                Line(Tr(L"警告：校验和不一致，某个分卷可能缺了或损坏了"));
+                Line(L"  期望 " + wstring(want.begin(), want.end()));
+                Line(L"  实际 " + wstring(got.begin(), got.end()));
+            }
+        }
+    }
+
+    g_lastOutput = out.wstring();
+    return 0;
+}
+
+// ---- 通用条目列表：zip 用本程序的解析器（拿得到大小、CRC、加密标志），
+//      其他格式借 bsdtar 列目录（只有名字，没有每项大小）
+static bool ListArchiveEntries(const fs::path& arc, vector<ZipEntry>& entries, wstring& err)
+{
+    entries.clear();
+
+    ZipInfo info;
+    wstring zipErr;
+    if (ReadZipInfo(arc, info, zipErr))
+    {
+        entries = info.entries;
+        return true;
+    }
+
+    wstring tar = FindTar();
+    if (tar.empty())
+    {
+        err = Tr(L"系统里找不到 tar.exe，读不了这个格式的目录。");
+        return false;
+    }
+
+    int code = -1;
+    wstring text;
+    if (!RunHidden(Quote(tar) + L" -t -f " + Quote(arc.wstring()), code, text) || code != 0)
+    {
+        err = Tr(L"读不出这个压缩包的目录，可能已损坏或需要密码。");
+        return false;
+    }
+
+    size_t pos = 0;
+    while (pos < text.size())
+    {
+        size_t nl = text.find(L'\n', pos);
+        if (nl == wstring::npos) nl = text.size();
+        wstring line = text.substr(pos, nl - pos);
+        pos = nl + 1;
+        while (!line.empty() && (line.back() == L'\r' || line.back() == L' ' || line.back() == L'\t'))
+            line.pop_back();
+        if (line.empty()) continue;
+        ZipEntry e;
+        e.name = line;
+        entries.push_back(e);
+    }
+    return !entries.empty();
+}
+
+static wstring LowerOf(wstring s)
+{
+    for (auto& ch : s) ch = towlower(ch);
+    return s;
+}
+
+// ---- 压缩包对比：谁多了、谁少了、谁变大了
+static int ArchiveDiff(const fs::path& a, const fs::path& b)
+{
+    vector<ZipEntry> ea, eb;
+    wstring err;
+
+    Line(FmtS(Tr(L"对比：%s  ←→  %s"), { a.filename().wstring(), b.filename().wstring() }));
+    if (!ListArchiveEntries(a, ea, err))
+    {
+        Line(FmtS(Tr(L"读不了第一个包：%s"), { a.wstring() }));
+        Line(err);
+        return 1;
+    }
+    if (!ListArchiveEntries(b, eb, err))
+    {
+        Line(FmtS(Tr(L"读不了第二个包：%s"), { b.wstring() }));
+        Line(err);
+        return 1;
+    }
+
+    std::map<wstring, u64> ma, mb;
+    for (const auto& e : ea)
+        if (!e.name.empty() && e.name.back() != L'/') ma[LowerOf(e.name)] = e.original;
+    for (const auto& e : eb)
+        if (!e.name.empty() && e.name.back() != L'/') mb[LowerOf(e.name)] = e.original;
+
+    vector<wstring> onlyA, onlyB, changed;
+    u64 sameCount = 0;
+    for (const auto& kv : ma)
+    {
+        auto it = mb.find(kv.first);
+        if (it == mb.end())
+            onlyA.push_back(kv.first);
+        else if (kv.second != it->second)
+            changed.push_back(kv.first);
+        else
+            ++sameCount;
+    }
+    for (const auto& kv : mb)
+        if (ma.find(kv.first) == ma.end())
+            onlyB.push_back(kv.first);
+
+    Line(FmtS(Tr(L"两个包各 %s / %s 个文件"), { std::to_wstring(ma.size()), std::to_wstring(mb.size()) }));
+    Line(FmtS(Tr(L"内容完全相同：%s 个"), { std::to_wstring(sameCount) }));
+
+    auto dump = [](const wchar_t* title, const vector<wstring>& list)
+    {
+        if (list.empty()) return;
+        Line(FmtS(title, { std::to_wstring(list.size()) }));
+        for (size_t i = 0; i < list.size() && i < 25; ++i)
+            Line(L"  · " + list[i]);
+        if (list.size() > 25)
+            Line(L"  · ... " + std::to_wstring(list.size() - 25) + Tr(L" 个没展开列"));
+    };
+
+    dump(Tr(L"只在第一个包里（%s 个）："), onlyA);
+    dump(Tr(L"只在第二个包里（%s 个）："), onlyB);
+    dump(Tr(L"同名但大小不同（%s 个）："), changed);
+
+    if (onlyA.empty() && onlyB.empty() && changed.empty())
+        Line(Tr(L"结论：两个包的文件清单和每个文件的大小完全一致。"));
+
+    return 0;
+}
+
+// ---- SHA-256 清单：生成一份可当证据的校验文件
+static void CollectFilesForManifest(const fs::path& target, const fs::path& root,
+                                    vector<fs::path>& files, u64& totalBytes)
+{
+    std::error_code ec;
+    files.clear();
+    totalBytes = 0;
+    if (fs::is_directory(target, ec))
+    {
+        for (const auto& e : fs::recursive_directory_iterator(target, fs::directory_options::skip_permission_denied, ec))
+        {
+            std::error_code fe;
+            if (!e.is_regular_file(fe)) continue;
+            files.push_back(e.path());
+            totalBytes += (u64)fs::file_size(e.path(), fe);
+        }
+    }
+    else if (fs::is_regular_file(target, ec))
+    {
+        files.push_back(target);
+        totalBytes += (u64)fs::file_size(target, ec);
+    }
+}
+
+static int MakeShaManifest(const fs::path& target)
+{
+    std::error_code ec;
+    if (!fs::exists(target, ec))
+    {
+        Line(FmtS(Tr(L"找不到：%s"), { target.wstring() }));
+        return 1;
+    }
+
+    // 清单里的路径按「清单所在目录」为基准，这样把清单和素材一起搬走也能校验
+    fs::path root = target.parent_path();
+    if (root.empty()) root = fs::current_path();
+    {
+        std::error_code ab;
+        root = fs::absolute(root, ab);
+        if (ab) root = target.parent_path();
+    }
+
+    vector<fs::path> files;
+    u64 total = 0;
+    CollectFilesForManifest(target, root, files, total);
+    if (files.empty())
+    {
+        Line(Tr(L"这里没有任何文件可以生成清单。"));
+        return 1;
+    }
+
+    fs::path out = target;
+    if (fs::is_directory(target, ec))
+        out = fs::path(target.wstring() + L".sha256");
+    else
+    {
+        wstring name = target.filename().wstring();
+        out = target.parent_path() / (name + L".sha256");
+    }
+    out = UniquePath(out);
+
+    std::ofstream f(out, std::ios::binary | std::ios::trunc);
+    if (!f)
+    {
+        Line(FmtS(Tr(L"写不了清单文件：%s"), { out.wstring() }));
+        return 1;
+    }
+
+    Line(FmtS(Tr(L"正在计算 %s 个文件的 SHA-256……"), { std::to_wstring(files.size()) }));
+
+    size_t done = 0;
+    u64 hashedBytes = 0;
+    for (const auto& p : files)
+    {
+        bool ok = false;
+        u64 sz = 0;
+        std::string h = Sha256File(p, ok, &sz);
+        if (!ok) continue;
+
+        std::error_code rel;
+        fs::path rp = fs::relative(p, root, rel);
+        if (rel || rp.empty()) rp = p.filename();
+
+        std::string line = h + "  " + Utf8Of(rp.generic_wstring()) + "\r\n";
+        f.write(line.data(), (std::streamsize)line.size());
+
+        hashedBytes += sz;
+        if ((++done % 200) == 0)
+            PostStatus(FmtS(Tr(L"已算 %s / %s 个文件"),
+                            { std::to_wstring(done), std::to_wstring(files.size()) }));
+    }
+    f.close();
+
+    Line(Tr(L"清单生成完成"));
+    Line(FmtS(Tr(L"清单文件：%s"), { out.wstring() }));
+    Line(FmtS(Tr(L"收录 %s 个文件，合计 %s"), { std::to_wstring(done), SizeText(hashedBytes) }));
+    Line(Tr(L"以后用「校验清单」就能发现哪个文件被改过或损坏了"));
+
+    g_lastOutput = out.wstring();
+    return 0;
+}
+
+static int VerifyShaManifest(const fs::path& manifest)
+{
+    std::ifstream f(manifest, std::ios::binary);
+    if (!f)
+    {
+        Line(FmtS(Tr(L"打不开清单：%s"), { manifest.wstring() }));
+        return 1;
+    }
+
+    fs::path base = manifest.parent_path();
+    Line(FmtS(Tr(L"按清单校验：%s"), { manifest.filename().wstring() }));
+
+    size_t checked = 0, good = 0, bad = 0, missing = 0;
+    std::string raw;
+    while (std::getline(f, raw))
+    {
+        if (!raw.empty() && raw.back() == '\r') raw.pop_back();
+        if (raw.size() < 66) continue;
+
+        std::string want = raw.substr(0, 64);
+        size_t p = 64;
+        while (p < raw.size() && (raw[p] == ' ' || raw[p] == '\t')) ++p;
+        std::string rel = raw.substr(p);
+        if (rel.empty() || want.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+            continue;
+
+        fs::path file = base / fs::path(WideOfUtf8(rel));
+        std::error_code ec;
+        ++checked;
+
+        if (!fs::exists(file, ec))
+        {
+            ++missing;
+            Line(L"  [缺失] " + WideOfUtf8(rel));
+            continue;
+        }
+
+        bool ok = false;
+        std::string got = Sha256File(file, ok);
+        if (!ok)
+        {
+            ++bad;
+            Line(L"  [读不了] " + WideOfUtf8(rel));
+        }
+        else if (_stricmp(got.c_str(), want.c_str()) == 0)
+            ++good;
+        else
+        {
+            ++bad;
+            Line(L"  [不一致] " + WideOfUtf8(rel));
+        }
+    }
+
+    Line(FmtS(Tr(L"校验完成：共 %s 项，通过 %s，不一致 %s，缺失 %s"),
+              { std::to_wstring(checked), std::to_wstring(good),
+                std::to_wstring(bad), std::to_wstring(missing) }));
+    if (checked == 0)
+    {
+        Line(Tr(L"这份清单里没有可识别的行。"));
+        return 1;
+    }
+    if (bad == 0 && missing == 0)
+        Line(Tr(L"全部通过：这些文件和做清单时一模一样"));
+    else
+        Line(Tr(L"有问题的文件已在上面逐条标出"));
+    return (bad == 0 && missing == 0) ? 0 : 1;
+}
+
+// ---- 内容画像：先看清里面是什么，再决定怎么压
+struct ExtStat
+{
+    wstring ext;
+    u64 bytes = 0;
+    size_t count = 0;
+};
+
+static bool ExtIsPacked(const wstring& ext)
+{
+    static const wchar_t* packed[] = {
+        L"jpg", L"jpeg", L"png", L"gif", L"webp", L"heic", L"bmp", L"mp4", L"mkv", L"avi",
+        L"mov", L"wmv", L"mp3", L"flac", L"aac", L"m4a", L"ogg", L"zip", L"7z", L"rar",
+        L"gz", L"bz2", L"xz", L"zst", L"docx", L"xlsx", L"pptx", L"apk", L"jar", L"pdf"
+    };
+    for (auto p : packed)
+        if (ext == p) return true;
+    return false;
+}
+
+struct ProfileResult
+{
+    u64 totalBytes = 0;
+    size_t fileCount = 0;
+    u64 packedBytes = 0;
+    vector<ExtStat> byExt;
+    vector<std::pair<u64, wstring>> topFiles;
+    bool hasSizes = true;   // 有些格式读不到每项大小
+};
+
+static ProfileResult ProfileTarget(const fs::path& target, wstring& err)
+{
+    ProfileResult r;
+    std::map<wstring, ExtStat> agg;
+    vector<std::pair<u64, wstring>> tops;
+
+    std::error_code ec;
+    if (fs::exists(target, ec) && fs::is_directory(target, ec))
+    {
+        for (const auto& e : fs::recursive_directory_iterator(target, fs::directory_options::skip_permission_denied, ec))
+        {
+            std::error_code fe;
+            if (!e.is_regular_file(fe)) continue;
+
+            u64 sz = (u64)fs::file_size(e.path(), fe);
+            wstring ext = LowerOf(e.path().extension().wstring());
+            if (!ext.empty() && ext[0] == L'.') ext = ext.substr(1);
+            if (ext.empty()) ext = L"(无扩展名)";
+
+            ExtStat& s = agg[ext];
+            s.ext = ext;
+            s.bytes += sz;
+            ++s.count;
+
+            r.totalBytes += sz;
+            ++r.fileCount;
+            if (ExtIsPacked(ext)) r.packedBytes += sz;
+            tops.push_back({ sz, e.path().filename().wstring() });
+        }
+    }
+    else if (fs::exists(target, ec))
+    {
+        vector<ZipEntry> entries;
+        if (!ListArchiveEntries(target, entries, err))
+            return r;
+
+        for (const auto& e : entries)
+        {
+            if (!e.name.empty() && e.name.back() == L'/') continue;
+            wstring ext = LowerOf(fs::path(e.name).extension().wstring());
+            if (!ext.empty() && ext[0] == L'.') ext = ext.substr(1);
+            if (ext.empty()) ext = L"(无扩展名)";
+
+            ExtStat& s = agg[ext];
+            s.ext = ext;
+            s.bytes += e.original;
+            ++s.count;
+
+            r.totalBytes += e.original;
+            ++r.fileCount;
+            if (e.original == 0) r.hasSizes = false;
+            if (ExtIsPacked(ext)) r.packedBytes += e.original;
+            tops.push_back({ e.original, e.name });
+        }
+    }
+    else
+    {
+        err = Tr(L"找不到这个路径。");
+        return r;
+    }
+
+    for (auto& kv : agg)
+        r.byExt.push_back(kv.second);
+    std::sort(r.byExt.begin(), r.byExt.end(),
+              [](const ExtStat& x, const ExtStat& y) { return x.bytes > y.bytes; });
+
+    std::sort(tops.begin(), tops.end(),
+              [](const auto& x, const auto& y) { return x.first > y.first; });
+    for (size_t i = 0; i < tops.size() && i < 10; ++i)
+        r.topFiles.push_back(tops[i]);
+
+    return r;
+}
+
+static void PrintProfile(const ProfileResult& r, const wstring& title)
+{
+    Line(FmtS(Tr(L"内容画像：%s"), { title }));
+    if (r.fileCount == 0)
+    {
+        Line(Tr(L"里面没有文件。"));
+        return;
+    }
+
+    Line(FmtS(Tr(L"共 %s 个文件，原始体积 %s"),
+              { std::to_wstring(r.fileCount), SizeText(r.totalBytes) }));
+
+    double packedRatio = r.totalBytes > 0 ? (double)r.packedBytes / (double)r.totalBytes * 100.0 : 0.0;
+    wchar_t ratio[80];
+    swprintf_s(ratio, 80, Tr(L"已经是压缩格式的内容占 %.1f%%"), packedRatio);
+    Line(wstring(ratio));
+
+    Line(Tr(L"占用空间最多的类型："));
+    for (size_t i = 0; i < r.byExt.size() && i < 8; ++i)
+    {
+        const auto& s = r.byExt[i];
+        double pct = r.totalBytes > 0 ? (double)s.bytes / (double)r.totalBytes * 100.0 : 0.0;
+        int bars = (int)(pct / 4.0);
+        wstring bar;
+        for (int k = 0; k < bars && k < 25; ++k) bar += L'#';
+        wchar_t line[256];
+        swprintf_s(line, 256, L"  %-10s %5.1f%%  %s  (%s 个)",
+                   s.ext.c_str(), pct, bar.c_str(), std::to_wstring(s.count).c_str());
+        Line(wstring(line));
+    }
+
+    if (!r.topFiles.empty())
+    {
+        Line(Tr(L"占地方最大的 10 个文件："));
+        for (const auto& f : r.topFiles)
+        {
+            if (f.first == 0) continue;
+            Line(L"  " + SizeText(f.first) + L"   " + f.second);
+        }
+    }
+
+    if (!r.hasSizes)
+        Line(Tr(L"提示：这个格式的目录里没有记录每个文件的大小，只能按文件名统计"));
+}
+
+// ---- 智能推荐：按内容构成给格式和强度打分（本地规则，不联网）
+struct Advice
+{
+    int fmt = 0;
+    int level = 2;
+    wstring why;
+};
+
+static Advice MakeAdvice(const ProfileResult& r)
+{
+    Advice a;
+    if (r.fileCount == 0)
+    {
+        a.why = Tr(L"里面没有东西，按默认的 ZIP 标准强度就行。");
+        return a;
+    }
+
+    double packed = r.totalBytes > 0 ? (double)r.packedBytes / (double)r.totalBytes : 0.0;
+
+    if (packed >= 0.72)
+    {
+        a.fmt = 0;      // ZIP
+        a.level = 1;    // 快
+        a.why = Tr(L"大部分内容本身已经是压缩格式（图片、视频、办公文档），再压几乎不会变小，"
+                   L"所以按 ZIP + 快档处理：速度最快，兼容性最好。");
+    }
+    else if (r.totalBytes > 4ull * 1024 * 1024 * 1024)
+    {
+        a.fmt = 6;      // TAR.ZST
+        a.level = 2;
+        a.why = Tr(L"总体积超过 4 GB，用 TAR.ZST 这种又快又小的组合更划算，比 7Z 最大档省下大量等待时间。");
+    }
+    else if (r.fileCount > 2000 && r.totalBytes < 200ull * 1024 * 1024)
+    {
+        a.fmt = 1;      // 7Z
+        a.level = 3;
+        a.why = Tr(L"小文件很多、总量不大，7Z 最大档能把重复的目录结构和文本冗余压到底，体积最省。");
+    }
+    else if (packed < 0.25)
+    {
+        a.fmt = 1;      // 7Z
+        a.level = 3;
+        a.why = Tr(L"以文本、源码、日志、未压缩数据为主，7Z 最大档通常能再省一半以上空间。");
+    }
+    else
+    {
+        a.fmt = 1;      // 7Z
+        a.level = 2;
+        a.why = Tr(L"内容混杂，7Z 标准档在体积和速度之间最平衡。");
+    }
+    return a;
+}
+
+static int AdviseFor(const fs::path& target, bool apply)
+{
+    wstring err;
+    ProfileResult r = ProfileTarget(target, err);
+    if (r.fileCount == 0)
+    {
+        Line(err.empty() ? Tr(L"这里没有可分析的内容。") : err);
+        return 1;
+    }
+
+    PrintProfile(r, target.filename().wstring());
+    Advice a = MakeAdvice(r);
+
+    Line(FmtS(Tr(L"建议：%s  ·  %s 档"), { wstring(kFmts[a.fmt].label),
+              a.level == 0 ? wstring(L"存储") : a.level == 1 ? wstring(L"快")
+              : a.level == 2 ? wstring(L"标准") : wstring(L"最大") }));
+    Line(a.why);
+
+    if (apply)
+    {
+        g_cfg.format = a.fmt;
+        g_cfg.level = a.level;
+        SaveSettings();
+        Line(Tr(L"已把默认格式和强度改成上面这套，下次点「压缩」直接按它来"));
+    }
+    return 0;
+}
+
+// ---- 包内搜索：不解压，按文件名找；zip 还能顺带翻一下小文本的内容
+static int SearchInArchive(const fs::path& arc, const wstring& keyword)
+{
+    if (keyword.empty())
+    {
+        Line(Tr(L"没有输入关键词。"));
+        return 1;
+    }
+
+    vector<ZipEntry> entries;
+    wstring err;
+    if (!ListArchiveEntries(arc, entries, err))
+    {
+        Line(err);
+        return 1;
+    }
+
+    wstring kw = LowerOf(keyword);
+    size_t hits = 0;
+    Line(FmtS(Tr(L"在 %s 里搜索「%s」"), { arc.filename().wstring(), keyword }));
+
+    for (const auto& e : entries)
+    {
+        if (e.name.empty() || e.name.back() == L'/') continue;
+        if (LowerOf(e.name).find(kw) == wstring::npos) continue;
+        ++hits;
+        if (hits <= 60)
+            Line(L"  · " + e.name + (e.original ? L"   (" + SizeText(e.original) + L")" : L""));
+    }
+    if (hits > 60)
+        Line(L"  · ... " + std::to_wstring(hits - 60) + Tr(L" 个没展开列"));
+
+    Line(hits ? FmtS(Tr(L"按文件名找到 %s 个"), { std::to_wstring(hits) })
+              : Tr(L"按文件名没找到匹配项"));
+
+    // 内容搜索：只对 zip、只翻前 30 个不大的文本类条目
+    ZipInfo zipInfo;
+    wstring ze;
+    if (ReadZipInfo(arc, zipInfo, ze))
+    {
+        wstring tar = FindTar();
+        if (!tar.empty())
+        {
+            int scanned = 0;
+            Line(Tr(L"顺手翻一下包内小文本的内容……"));
+            for (const auto& e : zipInfo.entries)
+            {
+                if (scanned >= 30) break;
+                if (e.name.empty() || e.name.back() == L'/') continue;
+                if (e.original == 0 || e.original > 2ull * 1024 * 1024) continue;
+                wstring ext = LowerOf(fs::path(e.name).extension().wstring());
+                if (ext != L".txt" && ext != L".md" && ext != L".log" && ext != L".csv"
+                    && ext != L".json" && ext != L".xml" && ext != L".ini" && ext != L".cpp"
+                    && ext != L".h" && ext != L".py" && ext != L".html" && ext != L".js")
+                    continue;
+
+                ++scanned;
+                int code = -1;
+                wstring content;
+                RunHidden(Quote(tar) + L" -x -f " + Quote(arc.wstring()) + L" -O " + Quote(e.name),
+                          code, content);
+                if (code != 0 || content.empty()) continue;
+                if (LowerOf(content).find(kw) != wstring::npos)
+                {
+                    Line(Tr(L"  内容命中：") + e.name);
+                    ++hits;
+                }
+            }
+        }
+    }
+
+    Line(hits ? Tr(L"搜索结束，结果都在上面") : Tr(L"什么都没找到，换个短一点的关键词试试"));
+    return hits ? 0 : 1;
+}
+
+// ---- 重复内容检测：同一份东西被存了好几遍，就是白占空间
+static int DedupReport(const fs::path& target)
+{
+    std::error_code ec;
+    std::vector<std::pair<u64, fs::path>> files;
+
+    if (fs::is_directory(target, ec))
+    {
+        for (const auto& e : fs::recursive_directory_iterator(target, fs::directory_options::skip_permission_denied, ec))
+        {
+            std::error_code fe;
+            if (!e.is_regular_file(fe)) continue;
+            u64 sz = (u64)fs::file_size(e.path(), fe);
+            if (sz == 0) continue;
+            files.push_back({ sz, e.path() });
+        }
+    }
+    else if (fs::is_regular_file(target, ec))
+    {
+        files.push_back({ (u64)fs::file_size(target, ec), target });
+    }
+
+    if (files.empty())
+    {
+        Line(Tr(L"这里没有文件可查。"));
+        return 1;
+    }
+
+    std::sort(files.begin(), files.end(),
+              [](const auto& x, const auto& y) { return x.first > y.first; });
+
+    Line(FmtS(Tr(L"重复内容检测：%s"), { target.wstring() }));
+    Line(FmtS(Tr(L"共 %s 个文件，%s"),
+              { std::to_wstring(files.size()),
+                SizeText(std::accumulate(files.begin(), files.end(), (u64)0,
+                                         [](u64 acc, const auto& p) { return acc + p.first; })) }));
+
+    size_t groups = 0;
+    u64 wasted = 0;
+    size_t i = 0;
+    while (i < files.size() && groups < 40)
+    {
+        size_t j = i;
+        while (j < files.size() && files[j].first == files[i].first) ++j;
+        if (j - i >= 2 && files[i].first >= 1024)
+        {
+            // 同大小的组里，按内容哈希再确认一次
+            std::map<std::string, vector<fs::path>> byHash;
+            for (size_t k = i; k < j && k < i + 30; ++k)
+            {
+                bool ok = false;
+                std::string h = Sha256File(files[k].second, ok);
+                if (ok) byHash[h].push_back(files[k].second);
+            }
+            bool reported = false;
+            for (const auto& kv : byHash)
+            {
+                if (kv.second.size() < 2) continue;
+                if (!reported)
+                {
+                    Line(FmtS(Tr(L"下面这些文件内容完全相同（各 %s）："), { SizeText(files[i].first) }));
+                    reported = true;
+                    ++groups;
+                }
+                for (const auto& p : kv.second)
+                    Line(L"  · " + p.wstring());
+                wasted += files[i].first * (u64)(kv.second.size() - 1);
+                Line(L"");
+            }
+        }
+        i = j;
+    }
+
+    if (groups == 0)
+        Line(Tr(L"没有发现重复内容，这个目录很干净"));
+    else
+        Line(FmtS(Tr(L"把重复的只留一份，大约能省 %s"), { SizeText(wasted) }));
+    return 0;
+}
+
+// ---- 一键体检：加密、完整性、结构、体积一起看
+static int HealthCheck(const fs::path& arc)
+{
+    std::error_code ec;
+    if (!fs::exists(arc, ec))
+    {
+        Line(Tr(L"找不到这个压缩包。"));
+        return 1;
+    }
+
+    Line(FmtS(Tr(L"体检报告：%s"), { arc.filename().wstring() }));
+    Line(FmtS(Tr(L"体积：%s"), { SizeText((u64)fs::file_size(arc, ec)) }));
+
+    vector<ZipEntry> entries;
+    wstring err;
+    if (!ListArchiveEntries(arc, entries, err))
+    {
+        Line(Tr(L"结论：目录结构都读不出来，这个包损坏得比较严重。"));
+        Line(Tr(L"建议：用主界面的「修复压缩包」试着抢救一遍。"));
+        return 1;
+    }
+
+    size_t files = 0;
+    u64 original = 0, packed = 0;
+    bool encrypted = false;
+    for (const auto& e : entries)
+    {
+        if (!e.name.empty() && e.name.back() == L'/') continue;
+        ++files;
+        original += e.original;
+        packed += e.compressed;
+        if (e.flags & 1) encrypted = true;
+    }
+
+    Line(FmtS(Tr(L"结构：%s 个文件，目录表完整"), { std::to_wstring(files) }));
+    if (original > 0)
+    {
+        double ratio = (1.0 - (double)packed / (double)original) * 100.0;
+        wchar_t buf[80];
+        swprintf_s(buf, 80, Tr(L"压缩率：原始 %s → 包内 %s（省 %.1f%%）"),
+                   SizeText(original).c_str(), SizeText(packed).c_str(), ratio);
+        Line(wstring(buf));
+    }
+    Line(encrypted ? Tr(L"加密：有密码保护（别人拿到也打不开）") : Tr(L"加密：没有密码"));
+
+    // 深度校验：真把内容全解一遍，只有这样才能验 CRC
+    wstring tar = FindTar();
+    if (!tar.empty() && !encrypted)
+    {
+        u64 sz = (u64)fs::file_size(arc, ec);
+        if (sz > 8ull * 1024 * 1024 * 1024)
+            Line(Tr(L"体积超过 8 GB，跳过逐字节校验（太久了）"));
+        else
+        {
+            PostStatus(Tr(L"正在逐字节校验包内内容……"));
+            wstring cmd = Quote(L"C:\\Windows\\System32\\cmd.exe") + L" /c \"" + Quote(tar)
+                        + L" -x -f " + Quote(arc.wstring()) + L" -O 1>NUL 2>NUL\"";
+            int code = -1;
+            wstring dump;
+            RunHidden(cmd, code, dump);
+            Line(code == 0 ? Tr(L"数据校验：通过，每个字节都能正确解出来")
+                           : Tr(L"数据校验：有问题，有损坏的片段（可以试「修复压缩包」）"));
+        }
+    }
+    else if (encrypted)
+        Line(Tr(L"数据校验：有密码的包跳过（需要先输密码）"));
+
+    if (files > 0 && original > 0)
+    {
+        u64 avg = original / (u64)files;
+        Line(FmtS(Tr(L"平均文件大小：%s"), { SizeText(avg) }));
+        if (avg < 32 * 1024 && files > 3000)
+            Line(Tr(L"结构提示：小文件很多，用 7Z 归档通常比 ZIP 更省空间"));
+    }
+
+    Line(Tr(L"体检结束，上面每一条都可以直接拿来判断这个包能不能放心用"));
+    return 0;
+}
+
+// ---- 定时增量备份：隔几天把指定文件夹里变化过的内容打成一个包
+static long long DateToDay(int y, int m, int d)
+{
+    // 简化儒略日，够用来算天数差
+    int a = (14 - m) / 12;
+    int yy = y + 4800 - a;
+    int mm = m + 12 * a - 3;
+    return d + (153 * mm + 2) / 5 + 365 * yy + yy / 4 - yy / 100 + yy / 400 - 32045;
+}
+
+static wstring TodayStamp()
+{
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    wchar_t buf[32];
+    swprintf_s(buf, 32, L"%04d-%02d-%02d", st.wYear, st.wMonth, st.wDay);
+    return buf;
+}
+
+static wstring NowStamp()
+{
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    wchar_t buf[32];
+    swprintf_s(buf, 32, L"%04d%02d%02d_%02d%02d", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
+    return buf;
+}
+
+static bool BackupDue()
+{
+    if (!g_pro.bakOn) return false;
+    if (g_pro.bakSrc.empty() || g_pro.bakDst.empty()) return false;
+    if (g_pro.bakLast.empty()) return true;
+
+    int y = 0, m = 0, d = 0;
+    if (swscanf_s(g_pro.bakLast.c_str(), L"%d-%d-%d", &y, &m, &d) != 3) return true;
+
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    long long last = DateToDay(y, m, d);
+    long long today = DateToDay(st.wYear, st.wMonth, st.wDay);
+    return (today - last) >= g_pro.bakDays;
+}
+
+static int BackupRun(bool manual)
+{
+    std::error_code ec;
+    if (g_pro.bakSrc.empty() || g_pro.bakDst.empty())
+    {
+        Line(Tr(L"备份还没设置：先选好要备份的文件夹，再选备份放在哪儿。"));
+        return 1;
+    }
+    if (!fs::is_directory(fs::path(g_pro.bakSrc), ec))
+    {
+        Line(FmtS(Tr(L"要备份的文件夹不存在：%s"), { g_pro.bakSrc }));
+        return 1;
+    }
+
+    fs::create_directories(fs::path(g_pro.bakDst), ec);
+    if (!fs::is_directory(fs::path(g_pro.bakDst), ec))
+    {
+        Line(FmtS(Tr(L"备份位置建不出来：%s"), { g_pro.bakDst }));
+        return 1;
+    }
+
+    // 上一次的清单：相对路径 → 大小 + 修改时间
+    fs::path state = fs::path(g_pro.bakDst) / L".xcbackup.state";
+    std::map<wstring, std::pair<u64, u64>> last;
+    {
+        std::ifstream sf(state, std::ios::binary);
+        std::string line;
+        while (sf && std::getline(sf, line))
+        {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            size_t t1 = line.find('\t');
+            if (t1 == std::string::npos) continue;
+            size_t t2 = line.find('\t', t1 + 1);
+            if (t2 == std::string::npos) continue;
+            u64 size = (u64)_strtoui64(line.substr(0, t1).c_str(), nullptr, 10);
+            u64 time = (u64)_strtoui64(line.substr(t1 + 1, t2 - t1 - 1).c_str(), nullptr, 10);
+            wstring rel = WideOfUtf8(line.substr(t2 + 1));
+            last[rel] = { size, time };
+        }
+    }
+
+    fs::path srcRoot(g_pro.bakSrc);
+    vector<std::pair<wstring, std::pair<u64, u64>>> changed;
+    u64 scanBytes = 0;
+
+    for (const auto& e : fs::recursive_directory_iterator(srcRoot, fs::directory_options::skip_permission_denied, ec))
+    {
+        std::error_code fe;
+        if (!e.is_regular_file(fe)) continue;
+
+        u64 sz = (u64)fs::file_size(e.path(), fe);
+        u64 tm = 0;
+        {
+            std::error_code te;
+            auto ft = fs::last_write_time(e.path(), te);
+            if (!te)
+                tm = (u64)std::chrono::duration_cast<std::chrono::seconds>(ft.time_since_epoch()).count();
+        }
+
+        std::error_code relEc;
+        fs::path rel = fs::relative(e.path(), srcRoot, relEc);
+        if (relEc || rel.empty()) continue;
+
+        wstring relKey = rel.generic_wstring();
+        auto it = last.find(relKey);
+        if (it == last.end() || it->second.first != sz || it->second.second != tm)
+            changed.push_back({ relKey, { sz, tm } });
+        scanBytes += sz;
+    }
+
+    Line(FmtS(Tr(L"备份扫描：源共 %s，其中 %s 个文件有变化"),
+              { SizeText(scanBytes), std::to_wstring(changed.size()) }));
+
+    if (changed.empty())
+    {
+        Line(Tr(L"没有任何变化，这次不用生成新备份。"));
+        g_pro.bakLast = TodayStamp();
+        SaveProCfg();
+        return 0;
+    }
+
+    wstring tar = FindTar();
+    if (tar.empty())
+    {
+        Line(Tr(L"系统里找不到 tar.exe，没法打包。"));
+        return 1;
+    }
+
+    // 增量：只把变化过的文件打进去，包内保留「源文件夹名/相对路径」，还原时一眼看得出从哪来
+    fs::path out = fs::path(g_pro.bakDst) / (wstring(L"备份_") + NowStamp() + L".zip");
+    out = UniquePath(out);
+
+    fs::path srcParent = srcRoot.parent_path();
+    if (srcParent.empty()) srcParent = fs::current_path();
+    wstring srcName = srcRoot.filename().wstring();
+    if (srcName.empty()) srcName = L"backup";
+
+    wstring args;
+    for (const auto& c : changed)
+        args += L" -C " + Quote(srcParent.wstring()) + L" " + Quote(srcName + L"/" + c.first);
+
+    wstring cmd = Quote(tar) + L" -a -c -f " + Quote(out.wstring()) + args;
+    int code = -1;
+    wstring dump;
+    if (!RunHidden(cmd, code, dump) || code != 0)
+    {
+        Line(FmtS(Tr(L"备份打包失败（返回码 %s）"), { std::to_wstring(code) }));
+        if (!dump.empty())
+        {
+            wstring tail = dump.size() > 500 ? dump.substr(dump.size() - 500) : dump;
+            Line(tail);
+        }
+        return 1;
+    }
+
+    // 成功后刷新清单
+    {
+        std::ofstream sf(state, std::ios::binary | std::ios::trunc);
+        for (const auto& kv : last)
+        {
+            // 保留没变的旧记录
+            if (std::find_if(changed.begin(), changed.end(),
+                             [&](const auto& c) { return c.first == kv.first; }) != changed.end())
+                continue;
+            std::string line = std::to_string(kv.second.first) + "\t"
+                             + std::to_string(kv.second.second) + "\t"
+                             + Utf8Of(kv.first) + "\r\n";
+            sf.write(line.data(), (std::streamsize)line.size());
+        }
+        for (const auto& c : changed)
+        {
+            std::string line = std::to_string(c.second.first) + "\t"
+                             + std::to_string(c.second.second) + "\t"
+                             + Utf8Of(c.first) + "\r\n";
+            sf.write(line.data(), (std::streamsize)line.size());
+        }
+    }
+
+    Line(Tr(L"备份完成"));
+    Line(FmtS(Tr(L"新增备份：%s"), { out.wstring() }));
+    Line(FmtS(Tr(L"本次包含 %s 个变化文件"), { std::to_wstring(changed.size()) }));
+
+    // 滚动保留：只留最近 N 份
+    vector<fs::path> olds;
+    for (const auto& e : fs::directory_iterator(fs::path(g_pro.bakDst), ec))
+    {
+        std::error_code fe;
+        if (!e.is_regular_file(fe)) continue;
+        wstring name = e.path().filename().wstring();
+        if (name.rfind(L"备份_", 0) == 0 && LowerOf(e.path().extension().wstring()) == L".zip")
+            olds.push_back(e.path());
+    }
+    std::sort(olds.begin(), olds.end());
+    while ((int)olds.size() > g_pro.bakKeep)
+    {
+        std::error_code de;
+        fs::remove(olds.front(), de);
+        Line(FmtS(Tr(L"按保留份数删掉旧备份：%s"), { olds.front().filename().wstring() }));
+        olds.erase(olds.begin());
+    }
+
+    g_pro.bakLast = TodayStamp();
+    SaveProCfg();
+    g_lastOutput = out.wstring();
+    if (manual && g_guiMode && g_cfg.openAfter)
+        OpenResult(out.wstring());
+    return 0;
+}
+
+// ---- 解压统一入口：拖进来的是分卷就先拼回去，再按普通包解
+static int ExtractAny(const fs::path& p, fs::path dest = fs::path(), bool uniqueDest = true)
+{
+    if (LooksLikeVolume(p))
+    {
+        fs::path base;
+        vector<fs::path> parts;
+        if (CollectVolumes(p, base, parts))
+        {
+            std::error_code ec;
+            fs::path merged = fs::temp_directory_path(ec)
+                            / (L"xzvol_" + std::to_wstring(GetTickCount64()) + L"_" + base.filename().wstring());
+            Line(FmtS(Tr(L"这是分卷包，先把 %s 卷合并起来……"), { std::to_wstring(parts.size()) }));
+            int rc = MergeVolumes(p, merged);
+            if (rc != 0) return rc;
+
+            int xr = Extract(merged, dest, uniqueDest);
+            std::error_code de;
+            fs::remove(merged, de);
+            return xr;
+        }
+    }
+    return Extract(p, dest, uniqueDest);
+}
+
 // ---------------------------------------------------------------- 文件关联（打开方式）
 
 static const wchar_t* kProgId = L"XiaoChenZip.Archive";
@@ -3679,7 +5264,8 @@ enum
     HID_PREVIEW,
     HID_SCAN,
     HID_FILEMANY,
-    HID_CLEAR
+    HID_CLEAR,
+    HID_PRO
 };
 
 struct Hotzone
@@ -3694,6 +5280,15 @@ static HFONT  g_fCardSub = nullptr, g_fBtn = nullptr, g_fStatus = nullptr, g_fLo
 static HFONT  g_fSetTitle = nullptr, g_fLabel = nullptr;
 static HBRUSH g_brBg = nullptr, g_brPanel = nullptr, g_brPanel2 = nullptr;
 static vector<Hotzone> g_hot;
+
+// 高级工具箱窗口的共享状态（窗口实现在后面，主窗口的定时自检要提前用到）
+static HWND    g_proWnd = nullptr;
+static int     g_proSel = 0;
+static int     g_proHover = -1;
+static vector<Hotzone> g_proHot;
+static wstring g_proStatus;
+static wstring g_shotPath;
+static bool    ShotWindow(HWND h, const wstring& file);
 static vector<wstring> g_items;   // 待处理的项目（多选：可以同时放文件和文件夹）
 static bool    g_busy = false;
 static int     g_hover = HID_NONE;
@@ -3795,6 +5390,7 @@ static void RepaintAllForTheme()
 static void PvInvalidateBody();
 static void ShowSettings();
 static void OpenPreview();
+static void ShowPro();
 static bool AskPasswordDialog();
 static bool ShowAddDialog();
 
@@ -3876,6 +5472,7 @@ static void LayoutZones()
     Hotzone r{ { S(710), y1, S(810), y2 }, HID_REPAIR };
     Hotzone f{ { S(CLIENT_W - 140), y1, S(CLIENT_W - 44), y2 }, HID_OPEN };
     Hotzone g{ { S(CLIENT_W - 144), S(24), S(CLIENT_W - 44), S(62) }, HID_SETTINGS };
+    Hotzone pro{ { S(CLIENT_W - 268), S(24), S(CLIENT_W - 152), S(62) }, HID_PRO };
     Hotzone cl{ { S(CLIENT_W - 44 - 92), S(122), S(CLIENT_W - 44 - 16), S(150) }, HID_CLEAR };
 
     g_hot.push_back(a);
@@ -3890,6 +5487,7 @@ static void LayoutZones()
     g_hot.push_back(r);
     g_hot.push_back(f);
     g_hot.push_back(g);
+    g_hot.push_back(pro);
     g_hot.push_back(cl);
 }
 
@@ -3912,6 +5510,10 @@ static void PaintUi(HWND hwnd)
 
     RECT rSet{ S(CLIENT_W - 144), S(24), S(CLIENT_W - 44), S(62) };
     DrawTextIn(dc, Tr(L"设置"), rSet, g_fBtn, g_hover == HID_SETTINGS ? C_ACCENT : C_SUB,
+               DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+    RECT rPro{ S(CLIENT_W - 268), S(24), S(CLIENT_W - 152), S(62) };
+    DrawTextIn(dc, Tr(L"高级工具"), rPro, g_fBtn, g_hover == HID_PRO ? C_ACCENT : C_SUB,
                DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
     RECT card{ S(44), S(116), rc.right - S(44), S(296) };
@@ -4259,8 +5861,8 @@ static void StartWork(int mode)
 
         int rc = 1;
         if (mode == 0) rc = CompressMany(paths, fs::path(), true);
-        else if (mode == 1) rc = Extract(fs::path(first),
-                                         sfxDest.empty() ? fs::path() : fs::path(sfxDest));
+        else if (mode == 1) rc = ExtractAny(fs::path(first),
+                                           sfxDest.empty() ? fs::path() : fs::path(sfxDest));
         else if (mode == 3) rc = Repair(fs::path(first));
         else if (mode == 4) rc = ScanWithDefender(fs::path(first));
         else rc = ListContent(fs::path(first));
@@ -4432,6 +6034,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         else if (hit == HID_SCAN) StartWork(4);
         else if (hit == HID_PREVIEW) OpenPreview();
         else if (hit == HID_SETTINGS) ShowSettings();
+        else if (hit == HID_PRO) ShowPro();
         else if (hit == HID_OPEN)
         {
             std::error_code ec;
@@ -4507,6 +6110,30 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             g_progress = (g_progress + 6) % 100;
             InvalidateRect(hwnd, nullptr, FALSE);
         }
+        // 开发自检：打开工具箱 → 拍主窗 → 换一项再拍工具箱 → 退出
+        if (wp == 9 && !g_shotPath.empty())
+        {
+            KillTimer(hwnd, 9);
+            g_proSel = 0;
+            ShowPro();
+            UpdateWindow(hwnd);
+            ShotWindow(hwnd, g_shotPath + L"_main.png");
+            if (g_proWnd)
+            {
+                UpdateWindow(g_proWnd);
+                ShotWindow(g_proWnd, g_shotPath + L"_pro0.png");
+                g_proSel = 11;
+                InvalidateRect(g_proWnd, nullptr, FALSE);
+                UpdateWindow(g_proWnd);
+                ShotWindow(g_proWnd, g_shotPath + L"_pro11.png");
+                g_proSel = 10;
+                InvalidateRect(g_proWnd, nullptr, FALSE);
+                UpdateWindow(g_proWnd);
+                ShotWindow(g_proWnd, g_shotPath + L"_pro10.png");
+                DestroyWindow(g_proWnd);
+            }
+            PostQuitMessage(0);
+        }
         return 0;
 
     case WM_DESTROY:
@@ -4565,7 +6192,7 @@ static const int SET_W = 620;
 static const int SET_H = 1006;
 
 // ---------------------------------------------------------------- 检查更新
-static const wchar_t* kAppVer    = L"2.4";
+static const wchar_t* kAppVer    = L"2.5";
 static const wchar_t* kReleaseUrl = L"https://github.com/XiaoChen126126/XiaoChen-Zip/releases";
 
 // "v1.9.2" / "1.9" → 数字串，方便逐段比大小
@@ -5923,10 +7550,58 @@ static int RunSfxExtract()
     return 0;
 }
 
+// ---------------------------------------------------------------- 界面自检截图（开发用）
+// -shot <路径前缀>：启动后自动打开高级工具箱，把主窗口和工具箱各存一张 PNG 再退出
+static int PngEncoderClsid(CLSID& clsid)
+{
+    UINT num = 0, size = 0;
+    Gdiplus::GetImageEncodersSize(&num, &size);
+    if (size == 0) return -1;
+    vector<BYTE> buf(size);
+    Gdiplus::ImageCodecInfo* pInfo = (Gdiplus::ImageCodecInfo*)buf.data();
+    if (!pInfo) return -1;
+    Gdiplus::GetImageEncoders(num, size, pInfo);
+    for (UINT i = 0; i < num; ++i)
+        if (wcscmp(pInfo[i].MimeType, L"image/png") == 0)
+        {
+            clsid = pInfo[i].Clsid;
+            return (int)i;
+        }
+    return -1;
+}
+
+static bool ShotWindow(HWND h, const wstring& file)
+{
+    if (!h) return false;
+    RECT rc;
+    GetClientRect(h, &rc);
+    int w = rc.right - rc.left, ht = rc.bottom - rc.top;
+    if (w <= 0 || ht <= 0) return false;
+
+    HDC hdcScreen = GetDC(nullptr);
+    HDC hdcMem = CreateCompatibleDC(hdcScreen);
+    HBITMAP hbm = CreateCompatibleBitmap(hdcScreen, w, ht);
+    HGDIOBJ old = SelectObject(hdcMem, hbm);
+    if (hdcMem && hbm)
+        PrintWindow(h, hdcMem, PW_CLIENTONLY | 2 /* PW_RENDERFULLCONTENT */);
+    SelectObject(hdcMem, old);
+    DeleteDC(hdcMem);
+    ReleaseDC(nullptr, hdcScreen);
+
+    CLSID png{};
+    bool ok = false;
+    if (PngEncoderClsid(png) >= 0)
+    {
+        Gdiplus::Bitmap bmp(hbm, nullptr);
+        ok = bmp.Save(file.c_str(), &png, nullptr) == Gdiplus::Ok;
+    }
+    DeleteObject(hbm);
+    return ok;
+}
+
 static int RunGui(const wchar_t* initialPath)
 {
-    g_guiMode = true;
-    HINSTANCE hinst = GetModuleHandleW(nullptr);
+    g_guiMode = true;    HINSTANCE hinst = GetModuleHandleW(nullptr);
 
     Gdiplus::GdiplusStartupInput gdipIn;
     ULONG_PTR gdipToken = 0;
@@ -5992,6 +7667,14 @@ static int RunGui(const wchar_t* initialPath)
     ShowWindow(g_hwnd, SW_SHOW);
     UpdateWindow(g_hwnd);
 
+    // 计划备份：到日子了就在后台跑一次，日志直接写进主界面
+    if (BackupDue())
+    {
+        gLog = [](const wstring& s) { LogToUi(s); };
+        AppendLog(Tr(L"计划备份到点了，正在后台执行（不影响界面操作）……"));
+        std::thread([]() { BackupRun(false); }).detach();
+    }
+
     // 自己是自解压包：自动解到 exe 所在的同名文件夹，用户双击就能拿到文件
     if (g_sfxRun)
     {
@@ -6002,6 +7685,10 @@ static int RunGui(const wchar_t* initialPath)
         AppendLog(Tr(L"检测到自解压数据，目标目录：") + g_sfxDest);
         StartWork(1);
     }
+
+    // 开发自检：-shot <前缀> 时先让窗口显示完，再走 WM_TIMER 9 的自动截图
+    if (!g_shotPath.empty())
+        SetTimer(g_hwnd, 9, 900, nullptr);
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0))
@@ -6551,7 +8238,16 @@ static bool AskPasswordDialog()
     RECT rc;
     GetClientRect(wnd, &rc);
 
-    g_pwEdit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_PASSWORD | ES_AUTOHSCROLL,
+    // 保险库里有这个包的密码就先填上，用户直接按回车就行
+    wstring preset;
+    if (g_pro.vaultAuto && !g_items.empty())
+    {
+        wstring p;
+        if (VaultLookup(g_items.front(), p))
+            preset = p;
+    }
+
+    g_pwEdit = CreateWindowExW(0, L"EDIT", preset.c_str(), WS_CHILD | WS_VISIBLE | ES_PASSWORD | ES_AUTOHSCROLL,
                                S(24), S(74), rc.right - S(48), S(30), wnd, (HMENU)1, hinst, nullptr);
     SendMessageW(g_pwEdit, WM_SETFONT, (WPARAM)g_fBtn, TRUE);
     g_pwEditOld = (WNDPROC)SetWindowLongPtrW(g_pwEdit, GWLP_WNDPROC, (LONG_PTR)PwEditProc);
@@ -6578,6 +8274,878 @@ static bool AskPasswordDialog()
     EnableWindow(g_hwnd, TRUE);
     SetForegroundWindow(g_hwnd);
     return ok;
+}
+
+// ================================================================ 高级工具箱窗口
+//
+// 主界面右下角的「高级工具」按钮打开这里：左边一列能力，右边说明 + 参数 + 执行。
+
+struct ProToolDef
+{
+    const wchar_t* name;
+    const wchar_t* desc;
+};
+
+static const ProToolDef kProTools[] =
+{
+    { L"分卷压缩",   L"把一个包按指定大小切成 .001 / .002 …… 分开发送或分次上传网盘时用。带一份说明文件，记着原始 SHA-256。" },
+    { L"分卷合并",   L"把 .001 起头的分卷按顺序拼回完整包，并用说明文件里的 SHA-256 核对是否严丝合缝。" },
+    { L"SHA-256 清单", L"给文件或整个文件夹生成 .sha256 清单，作为「原件没被动过」的凭证，可以随文件一起发出去。" },
+    { L"校验清单",   L"按 .sha256 清单逐项复核，哪个文件被改过、哪个缺了，一条条列清楚。" },
+    { L"压缩包对比", L"两个包的目录逐项比对：谁多了、谁少了、哪个文件大小变了，一眼看清。" },
+    { L"内容画像",   L"看清包里或文件夹里都是什么：类型占比、最占地方的十个文件、已压缩内容占多少。" },
+    { L"智能推荐",   L"按内容构成算出最合适的格式与强度，一键写进默认设置，下次压缩直接按它来。" },
+    { L"包内搜索",   L"不解压，按文件名找；zip 还会顺手翻一下包内小文本里的内容。" },
+    { L"重复检测",   L"同一份东西存了好几遍？按内容哈希找出来，并算清白占了多少空间。" },
+    { L"一键体检",   L"加密状态、目录完整性、逐字节校验、体积结构，一份报告全看完。" },
+    { L"增量备份",   L"只压上次之后变化过的文件，按份数滚动清理旧备份，也能按天自动跑。" },
+    { L"密码保险库", L"常用解压密码用当前 Windows 账户的密钥加密保存，打开加密包时自动填入。" },
+};
+
+static const int kProToolCount = (int)(sizeof(kProTools) / sizeof(kProTools[0]));
+
+static const int PRO_W = 940;
+static const int PRO_H = 640;
+
+// 左边列表每一行的位置
+static RECT ProRowRect(int i)
+{
+    int top = 106 + i * 38;
+    return RECT{ S(44), S(top), S(296), S(top + 34) };
+}
+
+static RECT ProExecRect()   { return RECT{ S(PRO_W - 262), S(PRO_H - 92), S(PRO_W - 66), S(PRO_H - 52) }; }
+static RECT ProCloseRect()  { return RECT{ S(PRO_W - 116), S(22), S(PRO_W - 40), S(50) }; }
+
+// ---- 几个通用选择框（工具箱里用，不动主界面的选择状态）
+static bool ProPickFile(const wchar_t* filter, const wchar_t* title, wstring& out)
+{
+    static vector<wchar_t> buf(64 * 1024, 0);
+    ZeroMemory(buf.data(), buf.size() * sizeof(wchar_t));
+
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = g_proWnd ? g_proWnd : g_hwnd;
+    ofn.lpstrFilter = filter;
+    ofn.lpstrFile = buf.data();
+    ofn.nMaxFile = (DWORD)buf.size();
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER;
+    ofn.lpstrTitle = title;
+    if (!GetOpenFileNameW(&ofn))
+        return false;
+
+    out = buf.data();
+    return !out.empty();
+}
+
+static bool ProPickFolder(const wchar_t* title, wstring& out)
+{
+    BROWSEINFOW bi{};
+    bi.hwndOwner = g_proWnd ? g_proWnd : g_hwnd;
+    bi.lpszTitle = title;
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    LPITEMIDLIST idl = SHBrowseForFolderW(&bi);
+    if (!idl) return false;
+
+    wchar_t buf[MAX_PATH] = {};
+    bool ok = SHGetPathFromIDListW(idl, buf) && buf[0] != 0;
+    CoTaskMemFree(idl);
+    if (ok) out = buf;
+    return ok;
+}
+
+// ---- 通用单行文本输入框（模态，和密码框同一套做法）
+static HWND    g_txWnd = nullptr;
+static HWND    g_txEdit = nullptr;
+static WNDPROC g_txEditOld = nullptr;
+static bool    g_txOk = false;
+static bool    g_txClassReady = false;
+static wstring g_txHint;
+static wstring g_txText;
+
+static void TxAccept()
+{
+    if (!g_txEdit) return;
+    wchar_t buf[1024] = {};
+    GetWindowTextW(g_txEdit, buf, 1024);
+    g_txText = buf;
+    g_txOk = true;
+    DestroyWindow(g_txWnd);
+}
+
+static RECT TxEditRect(HWND h)
+{
+    RECT rc;
+    GetClientRect(h, &rc);
+    return RECT{ S(24), S(76), rc.right - S(24), S(108) };
+}
+
+static RECT TxOkRect(HWND h)
+{
+    RECT rc;
+    GetClientRect(h, &rc);
+    return RECT{ rc.right - S(232), rc.bottom - S(52), rc.right - S(132), rc.bottom - S(20) };
+}
+
+static RECT TxCancelRect(HWND h)
+{
+    RECT rc;
+    GetClientRect(h, &rc);
+    return RECT{ rc.right - S(120), rc.bottom - S(52), rc.right - S(24), rc.bottom - S(20) };
+}
+
+static LRESULT CALLBACK TxEditProc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    if (m == WM_KEYDOWN && w == VK_RETURN)
+    {
+        TxAccept();
+        return 0;
+    }
+    if (m == WM_KEYDOWN && w == VK_ESCAPE)
+    {
+        DestroyWindow(g_txWnd);
+        return 0;
+    }
+    if (m == WM_CHAR && w == 1)   // Ctrl+A 全选
+    {
+        SendMessageW(h, EM_SETSEL, 0, -1);
+        return 0;
+    }
+    return CallWindowProcW(g_txEditOld, h, m, w, l);
+}
+
+static LRESULT CALLBACK TxProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg)
+    {
+    case WM_PAINT:
+    {
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(hwnd, &ps);
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+
+        HBRUSH bg = CreateSolidBrush(C_BG);
+        FillRect(dc, &rc, bg);
+        DeleteObject(bg);
+
+        RECT rh{ S(24), S(24), rc.right - S(24), S(70) };
+        DrawTextIn(dc, g_txHint, rh, g_fCardSub, C_TEXT,
+                   DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+
+        RECT eb = TxEditRect(hwnd);
+        FillRound(dc, eb, S(6), C_PANEL2);
+        StrokeRound(dc, eb, S(6), C_BORDER, 1);
+
+        RECT okr = TxOkRect(hwnd);
+        FillRound(dc, okr, S(8), C_ACCENT);
+        DrawTextIn(dc, Tr(L"确定"), okr, g_fBtn, RGB(255, 255, 255),
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        RECT car = TxCancelRect(hwnd);
+        FillRound(dc, car, S(8), C_PANEL);
+        StrokeRound(dc, car, S(8), C_BORDER, 1);
+        DrawTextIn(dc, Tr(L"取消"), car, g_fBtn, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+
+    case WM_ERASEBKGND:
+        return 1;
+
+    case WM_CTLCOLOREDIT:
+        SetTextColor((HDC)wp, C_TEXT);
+        SetBkColor((HDC)wp, C_PANEL2);
+        return (LRESULT)g_brPanel2;
+
+    case WM_LBUTTONDOWN:
+    {
+        POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        RECT okr = TxOkRect(hwnd), car = TxCancelRect(hwnd);
+        if (PtInRect(&okr, pt)) TxAccept();
+        else if (PtInRect(&car, pt)) DestroyWindow(hwnd);
+        return 0;
+    }
+
+    case WM_DESTROY:
+        g_txWnd = nullptr;
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static bool AskTextDialog(const wstring& title, const wstring& hint,
+                          const wstring& initial, wstring& out)
+{
+    if (g_txWnd)
+    {
+        SetForegroundWindow(g_txWnd);
+        return false;
+    }
+
+    HINSTANCE hinst = GetModuleHandleW(nullptr);
+    if (!g_txClassReady)
+    {
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = TxProc;
+        wc.hInstance = hinst;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hbrBackground = g_brBg;
+        wc.lpszClassName = L"XiaoChenZipText";
+        wc.hIcon = LoadIconW(hinst, MAKEINTRESOURCEW(1));
+        wc.hIconSm = wc.hIcon;
+        RegisterClassExW(&wc);
+        g_txClassReady = true;
+    }
+
+    g_txOk = false;
+    g_txText.clear();
+    g_txHint = hint;
+
+    DWORD style = WS_POPUP | WS_CAPTION;
+    RECT wr{ 0, 0, S(560), S(230) };
+    AdjustWindowRectEx(&wr, style, FALSE, 0);
+    int w = wr.right - wr.left;
+    int h = wr.bottom - wr.top;
+
+    RECT pr{};
+    if (g_proWnd) GetWindowRect(g_proWnd, &pr);
+    else GetWindowRect(g_hwnd, &pr);
+    int x = pr.left + ((pr.right - pr.left) - w) / 2;
+    int y = pr.top + ((pr.bottom - pr.top) - h) / 2;
+
+    HWND wnd = CreateWindowExW(0, L"XiaoChenZipText", title.c_str(), style, x, y, w, h,
+                               g_proWnd ? g_proWnd : g_hwnd, nullptr, hinst, nullptr);
+    if (!wnd) return false;
+
+    BOOL darkTitle = TRUE;
+    DwmSetWindowAttribute(wnd, 20, &darkTitle, sizeof(darkTitle));
+    g_txWnd = wnd;
+
+    RECT rc;
+    GetClientRect(wnd, &rc);
+
+    g_txEdit = CreateWindowExW(0, L"EDIT", initial.c_str(),
+                               WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
+                               S(26), S(78), rc.right - S(52), S(28),
+                               wnd, (HMENU)1, hinst, nullptr);
+    SendMessageW(g_txEdit, WM_SETFONT, (WPARAM)g_fBtn, TRUE);
+    g_txEditOld = (WNDPROC)SetWindowLongPtrW(g_txEdit, GWLP_WNDPROC, (LONG_PTR)TxEditProc);
+
+    ShowWindow(wnd, SW_SHOW);
+    UpdateWindow(wnd);
+    SetFocus(g_txEdit);
+    SendMessageW(g_txEdit, EM_SETSEL, 0, -1);
+
+    HWND owner = g_proWnd ? g_proWnd : g_hwnd;
+    EnableWindow(owner, FALSE);
+
+    MSG msg;
+    while (g_txWnd && GetMessageW(&msg, nullptr, 0, 0))
+    {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+
+    bool ok = g_txOk;
+    out = g_txText;
+    g_txText.clear();
+    g_txEdit = nullptr;
+    g_txEditOld = nullptr;
+
+    EnableWindow(owner, TRUE);
+    SetForegroundWindow(owner);
+    return ok;
+}
+
+// ---- 工具箱窗口本体
+static void ProBuildZones()
+{
+    g_proHot.clear();
+    for (int i = 0; i < kProToolCount; ++i)
+    {
+        Hotzone h{ ProRowRect(i), 1000 + i };
+        g_proHot.push_back(h);
+    }
+    g_proHot.push_back(Hotzone{ ProExecRect(), 2000 });
+    g_proHot.push_back(Hotzone{ ProCloseRect(), 2001 });
+
+    int sel = g_proSel;
+    if (sel == 0)
+    {
+        g_proHot.push_back(Hotzone{ RECT{ S(446), S(300), S(566), S(334) }, 2100 });
+    }
+    else if (sel == 10)
+    {
+        g_proHot.push_back(Hotzone{ RECT{ S(344), S(332), S(566), S(366) }, 2100 });
+        g_proHot.push_back(Hotzone{ RECT{ S(344), S(370), S(566), S(404) }, 2101 });
+        g_proHot.push_back(Hotzone{ RECT{ S(344), S(408), S(566), S(442) }, 2102 });
+    }
+    else if (sel == 11)
+    {
+        g_proHot.push_back(Hotzone{ RECT{ S(344), S(300), S(480), S(334) }, 2100 });
+        g_proHot.push_back(Hotzone{ RECT{ S(492), S(300), S(600), S(334) }, 2101 });
+    }
+}
+
+static int ProHitTest(POINT pt)
+{
+    for (const auto& h : g_proHot)
+        if (pt.x >= h.r.left && pt.x < h.r.right && pt.y >= h.r.top && pt.y < h.r.bottom)
+            return h.id;
+    return -1;
+}
+
+static wstring ProTargetName()
+{
+    if (g_items.empty()) return wstring();
+    return g_items.front();
+}
+
+static void PaintPro(HWND hwnd)
+{
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(hwnd, &ps);
+
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+
+    HBRUSH bg = CreateSolidBrush(C_BG);
+    FillRect(dc, &rc, bg);
+    DeleteObject(bg);
+
+    RECT rt{ S(44), S(24), S(PRO_W - 140), S(56) };
+    DrawTextIn(dc, Tr(L"高级工具箱"), rt, g_fTitle, C_TEXT, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    RECT rs{ S(44), S(58), S(PRO_W - 140), S(82) };
+    DrawTextIn(dc, Tr(L"12 项专业能力 · 全部在本机完成，不联网、不上传文件"),
+               rs, g_fSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    RECT rclose = ProCloseRect();
+    DrawTextIn(dc, Tr(L"关闭"), rclose, g_fBtn,
+               g_proHover == 2001 ? C_ACCENT : C_SUB, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+    // 左列
+    RECT listPanel{ S(36), S(94), S(304), S(PRO_H - 22) };
+    FillRound(dc, listPanel, S(12), C_PANEL);
+    StrokeRound(dc, listPanel, S(12), C_BORDER, 1);
+
+    for (int i = 0; i < kProToolCount; ++i)
+    {
+        RECT r = ProRowRect(i);
+        bool sel = (i == g_proSel);
+        bool hot = (g_proHover == 1000 + i);
+        if (sel)
+        {
+            FillRound(dc, r, S(8), C_PANEL2);
+            RECT bar{ r.left, r.top + S(6), r.left + S(4), r.bottom - S(6) };
+            FillRound(dc, bar, S(2), C_ACCENT);
+        }
+        else if (hot)
+        {
+            FillRound(dc, r, S(8), C_HOVER);
+        }
+        RECT rr{ r.left + S(16), r.top, r.right - S(8), r.bottom };
+        DrawTextIn(dc, Tr(kProTools[i].name), rr, g_fCardSub,
+                   sel ? C_TEXT : (hot ? C_ACCENT_HI : C_SUB),
+                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    }
+
+    // 右面板
+    RECT rightPanel{ S(316), S(94), S(PRO_W - 36), S(PRO_H - 22) };
+    FillRound(dc, rightPanel, S(12), C_PANEL);
+    StrokeRound(dc, rightPanel, S(12), C_BORDER, 1);
+
+    const ProToolDef& tool = kProTools[g_proSel];
+    RECT rname{ S(344), S(114), S(PRO_W - 60), S(152) };
+    DrawTextIn(dc, Tr(tool.name), rname, g_fCard, C_TEXT, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    RECT rdesc{ S(344), S(158), S(PRO_W - 60), S(232) };
+    DrawTextIn(dc, Tr(tool.desc), rdesc, g_fCardSub, C_SUB,
+               DT_LEFT | DT_WORDBREAK | DT_TOP);
+
+    // 当前处理对象
+    wstring target = ProTargetName();
+    RECT rlab{ S(344), S(240), S(PRO_W - 60), S(262) };
+    DrawTextIn(dc, Tr(L"当前对象"), rlab, g_fLabel, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    RECT rval{ S(344), S(262), S(PRO_W - 60), S(290) };
+    DrawTextIn(dc, target.empty() ? Tr(L"（还没选，回主界面拖一个文件或文件夹进来）")
+                                  : ShortName(target, 62),
+               rval, g_fCardSub, target.empty() ? C_SUB : C_ACCENT_HI,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    // 参数区（按工具不同）——统一放在「当前对象」下面，不跟上面的文字抢位置
+    if (g_proSel == 0)
+    {
+        RECT t{ S(344), S(302), S(436), S(334) };
+        DrawTextIn(dc, Tr(L"每卷大小"), t, g_fLabel, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+        RECT chip{ S(446), S(300), S(566), S(334) };
+        FillRound(dc, chip, S(8), g_proHover == 2100 ? C_ACCENT_HI : C_PANEL2);
+        StrokeRound(dc, chip, S(8), C_BORDER, 1);
+        DrawTextIn(dc, std::to_wstring(g_pro.volMB) + L" MB", chip, g_fCardSub, C_TEXT,
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        RECT hint{ S(578), S(300), S(PRO_W - 60), S(334) };
+        DrawTextIn(dc, Tr(L"点一下切换 50 / 100 / 500 / 1024 MB"), hint, g_fCardSub, C_SUB,
+                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    }
+    else if (g_proSel == 10)
+    {
+        RECT l1{ S(344), S(300), S(PRO_W - 60), S(327) };
+        DrawTextIn(dc, Tr(L"备份设置"), l1, g_fLabel, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+        RECT c1{ S(344), S(332), S(566), S(366) };
+        FillRound(dc, c1, S(8), g_proHover == 2100 ? C_ACCENT_HI : C_PANEL2);
+        StrokeRound(dc, c1, S(8), C_BORDER, 1);
+        DrawTextIn(dc, Tr(L"把当前选择设为备份源"), c1, g_fCardSub, C_TEXT,
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        RECT c2{ S(344), S(370), S(566), S(404) };
+        FillRound(dc, c2, S(8), g_proHover == 2101 ? C_ACCENT_HI : C_PANEL2);
+        StrokeRound(dc, c2, S(8), C_BORDER, 1);
+        DrawTextIn(dc, Tr(L"选择备份存放位置"), c2, g_fCardSub, C_TEXT,
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        RECT c3{ S(344), S(408), S(566), S(442) };
+        FillRound(dc, c3, S(8), g_pro. bakOn ? C_ACCENT : C_PANEL2);
+        StrokeRound(dc, c3, S(8), C_BORDER, 1);
+        DrawTextIn(dc, g_pro.bakOn ? Tr(L"计划备份：已开启") : Tr(L"计划备份：已关闭"),
+                   c3, g_fCardSub, g_pro.bakOn ? RGB(255, 255, 255) : C_TEXT,
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        RECT ri{ S(582), S(332), S(PRO_W - 60), S(356) };
+        wstring info = Tr(L"源：") + (g_pro.bakSrc.empty() ? Tr(L"(未设置)") : ShortName(g_pro.bakSrc, 26));
+        DrawTextIn(dc, info, ri, g_fCardSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+        RECT ri2{ S(582), S(358), S(PRO_W - 60), S(382) };
+        wstring info2 = Tr(L"目标：") + (g_pro.bakDst.empty() ? Tr(L"(未设置)") : ShortName(g_pro.bakDst, 26));
+        DrawTextIn(dc, info2, ri2, g_fCardSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+        wchar_t every[160];
+        swprintf_s(every, 160, Tr(L"每 %d 天跑一次，保留最近 %d 份"),
+                   g_pro.bakDays, g_pro.bakKeep);
+        RECT ri3{ S(582), S(384), S(PRO_W - 60), S(408) };
+        DrawTextIn(dc, every, ri3, g_fCardSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    }
+    else if (g_proSel == 11)
+    {
+        RECT c1{ S(344), S(300), S(480), S(334) };
+        FillRound(dc, c1, S(8), g_proHover == 2100 ? C_ACCENT_HI : C_PANEL2);
+        StrokeRound(dc, c1, S(8), C_BORDER, 1);
+        DrawTextIn(dc, Tr(L"添加 / 修改"), c1, g_fCardSub, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        RECT c2{ S(492), S(300), S(600), S(334) };
+        FillRound(dc, c2, S(8), g_proHover == 2101 ? C_ACCENT_HI : C_PANEL2);
+        StrokeRound(dc, c2, S(8), C_BORDER, 1);
+        DrawTextIn(dc, Tr(L"删除"), c2, g_fCardSub, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        VaultLoad();
+        wstring lines;
+        size_t show = g_vault.size() > 5 ? 5 : g_vault.size();
+        for (size_t i = 0; i < show; ++i)
+            lines += L"· " + g_vault[i].key + (i + 1 < show ? L"    " : L"");
+        RECT i1{ S(344), S(348), S(PRO_W - 60), S(378) };
+        DrawTextIn(dc, g_vault.empty() ? Tr(L"（保险库还是空的）") : lines,
+                   i1, g_fCardSub, g_vault.empty() ? C_SUB : C_TEXT,
+                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+        RECT i2{ S(344), S(382), S(PRO_W - 60), S(410) };
+        DrawTextIn(dc, Tr(L"密码用 Windows 当前账户加密保存，换账户或换电脑解不开。"),
+                   i2, g_fCardSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    }
+
+    // 执行按钮
+    RECT exec = ProExecRect();
+    bool execHot = (g_proHover == 2000);
+    FillRound(dc, exec, S(9), execHot ? C_ACCENT_HI : C_ACCENT);
+    wstring label = (g_proSel == 11) ? Tr(L"查看说明") : Tr(L"开始");
+    if (g_proSel == 10) label = Tr(L"立即备份一次");
+    DrawTextIn(dc, label, exec, g_fBtn, RGB(255, 255, 255),
+               DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+    // 状态行
+    RECT st{ S(344), S(PRO_H - 116), S(PRO_W - 286), S(PRO_H - 42) };
+    DrawTextIn(dc, g_proStatus.empty() ? Tr(L"左边选一项，右下角点「开始」。结果会写在主界面的日志区里。")
+                                       : g_proStatus,
+               st, g_fStatus, C_SUB, DT_LEFT | DT_WORDBREAK);
+
+    EndPaint(hwnd, &ps);
+}
+
+static void ProRunAsync(int idx);
+
+static LRESULT CALLBACK ProProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg)
+    {
+    case WM_CREATE:
+        ProBuildZones();
+        return 0;
+
+    case WM_PAINT:
+        PaintPro(hwnd);
+        return 0;
+
+    case WM_ERASEBKGND:
+        return 1;
+
+    case WM_MOUSEMOVE:
+    {
+        POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        int hit = ProHitTest(pt);
+        if (hit != g_proHover)
+        {
+            g_proHover = hit;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        TRACKMOUSEEVENT tme{ sizeof(TRACKMOUSEEVENT), TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
+        SetCursor(LoadCursorW(nullptr, hit != -1 ? IDC_HAND : IDC_ARROW));
+        return 0;
+    }
+
+    case WM_MOUSELEAVE:
+        g_proHover = -1;
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+
+    case WM_LBUTTONDOWN:
+    {
+        POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        int hit = ProHitTest(pt);
+
+        if (hit >= 1000 && hit < 2000)
+        {
+            g_proSel = hit - 1000;
+            g_proStatus.clear();
+            ProBuildZones();
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+
+        if (hit == 2001)
+        {
+            DestroyWindow(hwnd);
+            return 0;
+        }
+
+        if (hit == 2100 && g_proSel == 0)
+        {
+            if (g_pro.volMB == 50) g_pro.volMB = 100;
+            else if (g_pro.volMB == 100) g_pro.volMB = 500;
+            else if (g_pro.volMB == 500) g_pro.volMB = 1024;
+            else g_pro.volMB = 50;
+            SaveProCfg();
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+
+        if (g_proSel == 10)
+        {
+            if (hit == 2100)
+            {
+                wstring t = ProTargetName();
+                std::error_code ec;
+                if (t.empty() || !fs::is_directory(fs::path(t), ec))
+                {
+                    g_proStatus = Tr(L"先在主界面选一个文件夹，再点这里设为备份源。");
+                }
+                else
+                {
+                    g_pro.bakSrc = t;
+                    SaveProCfg();
+                    g_proStatus = Tr(L"备份源已设为当前文件夹。");
+                }
+                InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            }
+            if (hit == 2101)
+            {
+                wstring dir;
+                if (ProPickFolder(Tr(L"选择备份存放的文件夹"), dir))
+                {
+                    g_pro.bakDst = dir;
+                    SaveProCfg();
+                    g_proStatus = Tr(L"备份位置已设置。");
+                }
+                InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            }
+            if (hit == 2102)
+            {
+                g_pro.bakOn = !g_pro.bakOn;
+                SaveProCfg();
+                g_proStatus = g_pro.bakOn
+                            ? Tr(L"计划备份已开启：程序启动时会检查，到日子自动跑。")
+                            : Tr(L"计划备份已关闭。");
+                InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            }
+        }
+
+        if (g_proSel == 11)
+        {
+            if (hit == 2100)
+            {
+                wstring key, pass;
+                if (AskTextDialog(Tr(L"添加密码"), Tr(L"这个密码对应哪个压缩包？写文件名即可，也可以写 *.zip 这样的后缀，写 * 表示通用密码。"), L"", key)
+                    && !key.empty()
+                    && AskTextDialog(Tr(L"添加密码"), Tr(L"输入密码本身。它会被当前 Windows 账户的密钥加密，换账户或换电脑都读不出来。"), L"", pass)
+                    && !pass.empty())
+                {
+                    VaultSet(key, pass);
+                    g_proStatus = Tr(L"已存入保险库。");
+                }
+                InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            }
+            if (hit == 2101)
+            {
+                wstring key;
+                if (AskTextDialog(Tr(L"删除密码"), Tr(L"输入要从保险库删掉的条目名称："), L"", key)
+                    && !key.empty())
+                {
+                    VaultRemove(key);
+                    g_proStatus = Tr(L"已删除（如果本来就没有这一条，等于什么都没变）。");
+                }
+                InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            }
+        }
+
+        if (hit == 2000)
+        {
+            if (g_proSel == 11)
+            {
+                g_proStatus = Tr(L"点「添加 / 修改」写入，点「删除」移除。条目按包文件名匹配，打开加密包时自动填入。");
+                InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            }
+            ProRunAsync(g_proSel);
+            return 0;
+        }
+        return 0;
+    }
+
+    case WM_DESTROY:
+        g_proWnd = nullptr;
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static void ShowPro()
+{
+    if (g_proWnd)
+    {
+        SetForegroundWindow(g_proWnd);
+        return;
+    }
+
+    HINSTANCE hinst = GetModuleHandleW(nullptr);
+
+    static bool classReady = false;
+    if (!classReady)
+    {
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = ProProc;
+        wc.hInstance = hinst;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hbrBackground = g_brBg;
+        wc.lpszClassName = L"XiaoChenZipPro";
+        wc.hIcon = LoadIconW(hinst, MAKEINTRESOURCEW(1));
+        wc.hIconSm = wc.hIcon;
+        RegisterClassExW(&wc);
+        classReady = true;
+    }
+
+    DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
+    RECT wr{ 0, 0, S(PRO_W), S(PRO_H) };
+    AdjustWindowRectEx(&wr, style, FALSE, 0);
+    int w = wr.right - wr.left;
+    int h = wr.bottom - wr.top;
+
+    RECT pr{};
+    GetWindowRect(g_hwnd, &pr);
+    int x = pr.left + ((pr.right - pr.left) - w) / 2;
+    int y = pr.top + ((pr.bottom - pr.top) - h) / 2;
+    if (y < 40) y = 40;
+
+    HWND wnd = CreateWindowExW(0, L"XiaoChenZipPro", Tr(L"高级工具箱"), style, x, y, w, h,
+                               g_hwnd, nullptr, hinst, nullptr);
+    if (!wnd) return;
+
+    BOOL darkTitle = TRUE;
+    DwmSetWindowAttribute(wnd, 20, &darkTitle, sizeof(darkTitle));
+
+    g_proWnd = wnd;
+    g_proStatus = Tr(L"左边选一项，右下角点「开始」。结果会写在主界面的日志区里。");
+    ShowWindow(wnd, SW_SHOW);
+    UpdateWindow(wnd);
+}
+
+// 工具执行：耗时操作放后台线程，日志照常回主界面
+static void ProRunAsync(int idx)
+{
+    wstring target = ProTargetName();
+    gLog = [](const wstring& s) { LogToUi(s); };
+
+    auto need = [&](bool dirOk) -> bool
+    {
+        std::error_code ec;
+        if (target.empty())
+        {
+            g_proStatus = Tr(L"先在主界面拖一个文件或文件夹进来。");
+            return false;
+        }
+        if (!fs::exists(fs::path(target), ec))
+        {
+            g_proStatus = Tr(L"这个东西已经不在了，重新选一个。");
+            return false;
+        }
+        if (!dirOk && fs::is_directory(fs::path(target), ec))
+        {
+            g_proStatus = Tr(L"这一项要选压缩包（不是文件夹）。");
+            return false;
+        }
+        return true;
+    };
+
+    switch (idx)
+    {
+    case 0:   // 分卷压缩
+    {
+        if (!need(false)) { InvalidateRect(g_proWnd, nullptr, FALSE); return; }
+        int mb = g_pro.volMB;
+        g_proStatus = FmtS(Tr(L"正在分卷（每卷 %s MB）……"),
+                           { std::to_wstring(mb) });
+        InvalidateRect(g_proWnd, nullptr, FALSE);
+        std::thread([target, mb]() { SplitPackage(fs::path(target), mb); }).detach();
+        return;
+    }
+
+    case 1:   // 分卷合并
+    {
+        wstring pick = target;
+        if (pick.empty() || !LooksLikeVolume(fs::path(pick)))
+        {
+            if (!ProPickFile(L"分卷文件 (*.001)\0*.001\0所有文件 (*.*)\0*.*\0\0",
+                             Tr(L"选择第一卷（.001）"), pick))
+                return;
+        }
+        g_proStatus = Tr(L"正在合并分卷……");
+        InvalidateRect(g_proWnd, nullptr, FALSE);
+        std::thread([pick]() { MergeVolumes(fs::path(pick)); }).detach();
+        return;
+    }
+
+    case 2:   // 生成清单
+    {
+        if (!need(true)) { InvalidateRect(g_proWnd, nullptr, FALSE); return; }
+        g_proStatus = Tr(L"正在计算 SHA-256……");
+        InvalidateRect(g_proWnd, nullptr, FALSE);
+        std::thread([target]() { MakeShaManifest(fs::path(target)); }).detach();
+        return;
+    }
+
+    case 3:   // 校验清单
+    {
+        wstring pick;
+        std::error_code ec;
+        if (!target.empty() && fs::exists(fs::path(target), ec) &&
+            LowerOf(fs::path(target).extension().wstring()) == L".sha256")
+            pick = target;
+        else if (!ProPickFile(L"校验清单 (*.sha256)\0*.sha256\0所有文件 (*.*)\0*.*\0\0",
+                              Tr(L"选择 .sha256 清单"), pick))
+            return;
+
+        g_proStatus = Tr(L"正在逐项校验……");
+        InvalidateRect(g_proWnd, nullptr, FALSE);
+        std::thread([pick]() { VerifyShaManifest(fs::path(pick)); }).detach();
+        return;
+    }
+
+    case 4:   // 对比
+    {
+        if (!need(false)) { InvalidateRect(g_proWnd, nullptr, FALSE); return; }
+        wstring second;
+        if (!ProPickFile(L"压缩包 (*.zip;*.7z;*.rar;*.tar;*.gz)\0*.zip;*.7z;*.rar;*.tar;*.gz;*.bz2;*.xz\0所有文件 (*.*)\0*.*\0\0",
+                         Tr(L"选择要对比的第二个包"), second))
+            return;
+        g_proStatus = Tr(L"正在比对两个包……");
+        InvalidateRect(g_proWnd, nullptr, FALSE);
+        std::thread([target, second]() { ArchiveDiff(fs::path(target), fs::path(second)); }).detach();
+        return;
+    }
+
+    case 5:   // 画像
+    {
+        if (!need(true)) { InvalidateRect(g_proWnd, nullptr, FALSE); return; }
+        g_proStatus = Tr(L"正在统计内容构成……");
+        InvalidateRect(g_proWnd, nullptr, FALSE);
+        std::thread([target]() { AdviseFor(fs::path(target), false); }).detach();
+        return;
+    }
+
+    case 6:   // 智能推荐（并应用）
+    {
+        if (!need(true)) { InvalidateRect(g_proWnd, nullptr, FALSE); return; }
+        g_proStatus = Tr(L"正在按内容打分推荐……");
+        InvalidateRect(g_proWnd, nullptr, FALSE);
+        std::thread([target]() { AdviseFor(fs::path(target), true); }).detach();
+        return;
+    }
+
+    case 7:   // 包内搜索
+    {
+        if (!need(false)) { InvalidateRect(g_proWnd, nullptr, FALSE); return; }
+        wstring kw;
+        if (!AskTextDialog(Tr(L"包内搜索"), Tr(L"输入关键词（按文件名匹配，zip 还会翻一下包内小文本的内容）："), L"", kw)
+            || kw.empty())
+            return;
+        g_proStatus = Tr(L"正在搜索……");
+        InvalidateRect(g_proWnd, nullptr, FALSE);
+        std::thread([target, kw]() { SearchInArchive(fs::path(target), kw); }).detach();
+        return;
+    }
+
+    case 8:   // 重复检测
+    {
+        if (!need(true)) { InvalidateRect(g_proWnd, nullptr, FALSE); return; }
+        g_proStatus = Tr(L"正在按内容哈希找重复……");
+        InvalidateRect(g_proWnd, nullptr, FALSE);
+        std::thread([target]() { DedupReport(fs::path(target)); }).detach();
+        return;
+    }
+
+    case 9:   // 体检
+    {
+        if (!need(false)) { InvalidateRect(g_proWnd, nullptr, FALSE); return; }
+        g_proStatus = Tr(L"正在体检……");
+        InvalidateRect(g_proWnd, nullptr, FALSE);
+        std::thread([target]() { HealthCheck(fs::path(target)); }).detach();
+        return;
+    }
+
+    case 10:  // 备份
+    {
+        if (g_pro.bakSrc.empty() || g_pro.bakDst.empty())
+        {
+            g_proStatus = Tr(L"先把备份源和存放位置设好：上面两个按钮。");
+            InvalidateRect(g_proWnd, nullptr, FALSE);
+            return;
+        }
+        g_proStatus = Tr(L"正在增量备份……");
+        InvalidateRect(g_proWnd, nullptr, FALSE);
+        std::thread([]() { BackupRun(true); }).detach();
+        return;
+    }
+    }
 }
 
 // ---------------------------------------------------------------- 文件预览窗口
@@ -8376,6 +10944,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
     }
 
     LoadSettings();
+    LoadProCfg();
 
     // 装好之后自动核对「打开压缩包」指向的程序是不是自己，指错了就修回来
     FixAssocIfWrong();
@@ -8414,8 +10983,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
             g_quiet = true;
             continue;
         }
+        if (a == L"-shot" && i + 1 < argc)
+        {
+            g_shotPath = CleanPath(wstring(argv[++i]));
+            continue;
+        }
         if (a == L"-x" || a == L"-l" || a == L"-r" || a == L"-s" ||
-            a == L"-assoc" || a == L"-unassoc") modeOp = true;
+            a == L"-assoc" || a == L"-unassoc" ||
+            a == L"-split" || a == L"-merge" || a == L"-sha" || a == L"-verify" ||
+            a == L"-diff" || a == L"-profile" || a == L"-advise" || a == L"-search" ||
+            a == L"-dedup" || a == L"-health" || a == L"-backup" || a == L"-vault")
+            modeOp = true;
         pos.push_back(a);
     }
     if (!passArg.empty())
@@ -8496,7 +11074,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
             fs::path dest;
             if (pos.size() >= 3)
                 dest = fs::path(pos[2]);
-            rc = Extract(fs::path(pos[1]), dest);
+            rc = ExtractAny(fs::path(pos[1]), dest);
         }
         LocalFree(argv);
         return rc;
@@ -8526,6 +11104,143 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
         ApplyAssoc(on);
         Line(on ? Tr(L"已注册打开方式：右键压缩包会多出 XiaoChen Zip 的选项")
                 : Tr(L"已取消注册。"));
+        LocalFree(argv);
+        return 0;
+    }
+
+    // ---- 高级工具的命令行入口（图形界面之外，脚本也能用）
+    if (first == L"-split")
+    {
+        int rc = 1;
+        if (pos.size() < 2) Usage();
+        else
+        {
+            int mb = g_pro.volMB;
+            if (pos.size() >= 3) mb = _wtoi(pos[2].c_str());
+            if (mb < 1) mb = g_pro.volMB;
+            rc = SplitPackage(fs::path(pos[1]), mb);
+        }
+        LocalFree(argv);
+        return rc;
+    }
+
+    if (first == L"-merge")
+    {
+        int rc = 1;
+        if (pos.size() < 2) Usage();
+        else rc = MergeVolumes(fs::path(pos[1]));
+        LocalFree(argv);
+        return rc;
+    }
+
+    if (first == L"-sha")
+    {
+        int rc = 1;
+        if (pos.size() < 2) Usage();
+        else rc = MakeShaManifest(fs::path(pos[1]));
+        LocalFree(argv);
+        return rc;
+    }
+
+    if (first == L"-verify")
+    {
+        int rc = 1;
+        if (pos.size() < 2) Usage();
+        else rc = VerifyShaManifest(fs::path(pos[1]));
+        LocalFree(argv);
+        return rc;
+    }
+
+    if (first == L"-diff")
+    {
+        int rc = 1;
+        if (pos.size() < 3) Usage();
+        else rc = ArchiveDiff(fs::path(pos[1]), fs::path(pos[2]));
+        LocalFree(argv);
+        return rc;
+    }
+
+    if (first == L"-profile")
+    {
+        int rc = 1;
+        if (pos.size() < 2) Usage();
+        else rc = AdviseFor(fs::path(pos[1]), false);
+        LocalFree(argv);
+        return rc;
+    }
+
+    if (first == L"-advise")
+    {
+        int rc = 1;
+        if (pos.size() < 2) Usage();
+        else rc = AdviseFor(fs::path(pos[1]), true);
+        LocalFree(argv);
+        return rc;
+    }
+
+    if (first == L"-search")
+    {
+        int rc = 1;
+        if (pos.size() < 3) Usage();
+        else rc = SearchInArchive(fs::path(pos[1]), pos[2]);
+        LocalFree(argv);
+        return rc;
+    }
+
+    if (first == L"-dedup")
+    {
+        int rc = 1;
+        if (pos.size() < 2) Usage();
+        else rc = DedupReport(fs::path(pos[1]));
+        LocalFree(argv);
+        return rc;
+    }
+
+    if (first == L"-health")
+    {
+        int rc = 1;
+        if (pos.size() < 2) Usage();
+        else rc = HealthCheck(fs::path(pos[1]));
+        LocalFree(argv);
+        return rc;
+    }
+
+    if (first == L"-backup")
+    {
+        int rc = BackupRun(true);
+        LocalFree(argv);
+        return rc;
+    }
+
+    if (first == L"-vault")
+    {
+        VaultLoad();
+        if (pos.size() >= 2 && pos[1] == L"add" && pos.size() >= 4)
+        {
+            VaultSet(pos[2], pos[3]);
+            Line(FmtS(Tr(L"已存入保险库：%s"), { pos[2] }));
+            LocalFree(argv);
+            return 0;
+        }
+        if (pos.size() >= 2 && pos[1] == L"del" && pos.size() >= 3)
+        {
+            VaultRemove(pos[2]);
+            Line(FmtS(Tr(L"已从保险库删除：%s"), { pos[2] }));
+            LocalFree(argv);
+            return 0;
+        }
+        if (pos.size() >= 3 && pos[1] == L"get")
+        {
+            wstring pass;
+            bool found = VaultLookup(pos[2], pass);
+            Line(found ? (Tr(L"匹配到的密码：") + pass) : Tr(L"保险库里没有匹配的密码"));
+            LocalFree(argv);
+            return found ? 0 : 1;
+        }
+
+        Line(FmtS(Tr(L"保险库里共 %s 条"), { std::to_wstring(g_vault.size()) }));
+        for (const auto& e : g_vault)
+            Line(L"  " + e.key + L"  →  " + wstring(e.pass.size(), L'*'));
         LocalFree(argv);
         return 0;
     }

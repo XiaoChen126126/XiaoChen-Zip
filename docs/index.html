@@ -304,10 +304,10 @@
     <!-- ================= Hero ================= -->
     <section class="hero" style="padding-top:88px">
       <div>
-        <span class="pill"><span class="dot"></span> v2.3 · 2026-12-22 发布</span>
+        <span class="pill"><span class="dot"></span> v2.4 · 2026-12-28 发布</span>
         <h1>解压这件小事，<br><span class="grad">不该这么麻烦。</span></h1>
         <p class="lead">
-          一个 <b>602 KB</b> 的 Windows 压缩工具。解压 <b>50+ 种格式</b>，压缩 <b>18 种格式</b>，
+          一个 <b>621 KB</b> 的 Windows 压缩工具。解压 <b>50+ 种格式</b>，压缩 <b>18 种格式</b>，
           双击就能看清包里有什么，解之前让 <b>微软 Defender</b> 先扫一遍。
         </p>
         <div class="btns">
@@ -489,7 +489,11 @@
 
       <div class="timeline">
         <div class="tl now reveal">
-          <div class="v">v2.3 <em>当前</em></div>
+          <div class="v">v2.4 <em>当前</em></div>
+          <p>ISO 解压重做了。以前 ISO 交给系统 tar 解，碰到 UDF 格式的镜像（Windows 安装盘、大部分软件光盘）读不全——转半天没动静，最后“成功”了却只掉出一个 txt。现在改成挂载到 Windows 自带虚拟光驱，整盘复制：ISO9660 / Joliet / UDF 都能读全，中文长文件名不丢，复制时有百分比进度，完了自动卸载不留盘符。顺手把卸载改稳了，不再残留一个 exe。</p>
+        </div>
+        <div class="tl reveal">
+          <div class="v">v2.3</div>
           <p>修好了“双击压缩包弹出安装程序”——以前安装时把「打开方式」写成了安装包自己，现在指向装在目录里的程序，每次启动还会自查一遍；安装包回到 Inno Setup 标准向导；三个图标分开：安装包箱套箱、程序是带拉链的压缩包、卸载器是垃圾桶。</p>
         </div>
         <div class="tl reveal">
@@ -535,34 +539,34 @@
         <p class="sec-sub">三样东西：要全部历史版本就下第一个 zip；只想用最新的，装安装包或拿绿色版。签名证书是自签的，首次运行 Windows 可能提示“未知发布者”，点“更多信息 → 仍要运行”即可。</p>
 
         <div class="dl-grid">
-          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-AllVersions-v1.4-v2.3.zip">
+          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-AllVersions-v1.4-v2.4.zip">
             <div class="top">
               <span class="name">全部版本 · 压缩包</span>
-              <span class="badge">zip · 10 个版本</span>
+              <span class="badge">zip · 11 个版本</span>
             </div>
-            <div class="desc">点它下载的是 <b>一个 zip 压缩包</b>，不是安装包。里面装着 v1.4 到 v2.3 全部 10 个版本、21 个文件，每个版本一个文件夹，从旧到新排好，另附 <code>版本说明.txt</code>（各版本改了什么、每个文件的 SHA256 都在里面）。</div>
-            <div class="file">XiaoChen-Zip-AllVersions-v1.4-v2.3.zip · 26,654,291 字节</div>
-            <div class="sha">SHA256 17120c38c3f915b6a2de89ea10e246a35aa86ae42a0b79e905ef1a2d59cae798</div>
+            <div class="desc">点它下载的是 <b>一个 zip 压缩包</b>，不是安装包。里面装着 v1.4 到 v2.4 全部 11 个版本、18 个文件，每个版本一个文件夹，从旧到新排好，另附 <code>版本说明.txt</code>（各版本改了什么、每个文件的 SHA256 都在里面）。</div>
+            <div class="file">XiaoChen-Zip-AllVersions-v1.4-v2.4.zip · 21,386,304 字节</div>
+            <div class="sha">SHA256 9429303037d6e8612802b6f894d3757b5da2cc7f915b79e088156b3368c161fb</div>
           </a>
 
-          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-v2.3-Setup-signed.exe">
+          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-v2.4-Setup-signed.exe">
             <div class="top">
               <span class="name">最新版安装包</span>
               <span class="badge">推荐</span>
             </div>
-            <div class="desc">只装最新的 v2.3：Inno Setup 标准安装向导，选语言、选路径、下一步下一步。装到 Program Files，建桌面和开始菜单快捷方式，并自动把压缩包关联到这个程序（不会再弹安装向导）。</div>
-            <div class="file">XiaoChen-Zip-v2.3-Setup-signed.exe · 2,744,520 字节</div>
-            <div class="sha">SHA256 c314da1eb75a7deb3aed4edcb7e362544803074a32de55df167fbfc9046f138d</div>
+            <div class="desc">只装最新的 v2.4：Inno Setup 标准安装向导，选语言、选路径、下一步下一步。装到 Program Files，建桌面和开始菜单快捷方式，并自动把压缩包关联到这个程序（不会再弹安装向导）。</div>
+            <div class="file">XiaoChen-Zip-v2.4-Setup-signed.exe · 2,751,304 字节</div>
+            <div class="sha">SHA256 0abaaf5f98b1877cfab51af323b13e1e57506c19efaa2994053de0a138d3bb64</div>
           </a>
 
-          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-v2.3-Portable-signed.exe">
+          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-v2.4-Portable-signed.exe">
             <div class="top">
               <span class="name">最新版绿色版</span>
               <span class="badge">免安装</span>
             </div>
             <div class="desc">单文件，放哪都能跑，不写注册表也不建快捷方式。放 U 盘里带着走。</div>
-            <div class="file">XiaoChen-Zip-v2.3-Portable-signed.exe · 616,168 字节</div>
-            <div class="sha">SHA256 89bde827254a21ddcfd5bbffbc4b819931a47f566e5cdbdf60209924658815bc</div>
+            <div class="file">XiaoChen-Zip-v2.4-Portable-signed.exe · 635,624 字节</div>
+            <div class="sha">SHA256 0d6b6f4524f614915dfe312d4773f0b297c4756b6c34b8df86a2d09e30bfb39a</div>
           </a>
         </div>
       </div>
@@ -571,7 +575,7 @@
 
   <footer>
     <div class="wrap">
-      <div>© 2026 XiaoChen · XiaoChen Zip v2.3</div>
+      <div>© 2026 XiaoChen · XiaoChen Zip v2.4</div>
       <div>
         <a href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases" target="_blank" rel="noopener">全部版本</a>
         &nbsp;·&nbsp;

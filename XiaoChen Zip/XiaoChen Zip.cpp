@@ -1420,6 +1420,7 @@ static HWND    g_hwnd;         // 图形界面主窗口（提前声明：解压�
 #define WM_APP_LOG  (WM_APP + 1)
 #define WM_APP_DONE (WM_APP + 2)
 #define WM_APP_ASKPASS (WM_APP + 3)
+#define WM_APP_STATUS (WM_APP + 4)   // 工作线程推进度文案到状态栏
 
 static wstring g_lastOutput;   // 最近一次成功的输出位置，界面「打开位置」用
 static wstring g_password;     // 解压密码（界面里输了密码后沿用，命令行用 -p 指定）
@@ -2647,6 +2648,8 @@ static const wchar_t* KindName(ZipKind k)
 }
 
 // libarchive 自己认得大多数格式，只有这几种「改过名」的时候需要明确告诉它
+// 注意：tar.exe 在 -x 解压模式下不接受 --format，给 ISO 传它是直接报错，
+// 所以 ISO 这里必须留空（ISO 已经改走挂载复制，不再过 tar）
 static const wchar_t* KindFormatArg(ZipKind k)
 {
     switch (k)
@@ -2655,7 +2658,6 @@ static const wchar_t* KindFormatArg(ZipKind k)
     case ZK_7Z:  return L"--format 7zip";
     case ZK_RAR: return L"--format rar";
     case ZK_TAR: return L"--format pax";
-    case ZK_ISO: return L"--format iso9660";
     case ZK_CAB: return L"--format cab";
     default:     return nullptr;
     }
@@ -2668,6 +2670,313 @@ static wstring SniffFormatName(const fs::path& p)
     if (k == ZK_UNKNOWN && LooksIso(p)) k = ZK_ISO;
     if (k == ZK_UNKNOWN) return wstring();
     return wstring(KindName(k));
+}
+
+// ------------------------------------------------ 光盘镜像（ISO / UDF）挂载后整盘复制
+// 以前 ISO 也交给 tar.exe 解，可 UDF 格式（大多数 2GB 以上的镜像、系统镜像都是）
+// libarchive 读不全，典型现象就是转半天没动静、最后只掉出一个 txt。
+// 改成用 Windows 自带虚拟光驱挂载再整盘复制：ISO9660 / Joliet / UDF 都能读全，也快。
+
+static void PostStatus(const wstring& s)
+{
+    if (!g_guiMode || !g_hwnd) return;
+    wstring* p = new wstring(s);
+    if (!PostMessageW(g_hwnd, WM_APP_STATUS, 0, reinterpret_cast<LPARAM>(p)))
+        delete p;
+}
+
+// 看卷描述符：CD001 = ISO9660/Joliet，BEA01/NSR02/NSR03 = UDF
+static bool IsIsoImage(const fs::path& p)
+{
+    std::error_code ec;
+    uintmax_t sz = fs::file_size(p, ec);
+    if (ec || sz < 0x10000) return false;
+
+    std::ifstream f(p, std::ios::binary);
+    if (!f) return false;
+
+    char blk[2048];
+    for (int i = 0; i < 32; ++i)
+    {
+        f.seekg((std::streamoff)0x8000 + (std::streamoff)i * 2048);
+        f.read(blk, 2048);
+        if (f.gcount() != 2048) break;
+        unsigned char type = (unsigned char)blk[0];
+        if (memcmp(blk + 1, "CD001", 5) == 0 && (type == 0 || type == 1 || type == 2 || type == 255))
+            return true;
+        if (memcmp(blk + 1, "BEA01", 5) == 0 || memcmp(blk + 1, "NSR02", 5) == 0 ||
+            memcmp(blk + 1, "NSR03", 5) == 0)
+            return true;
+    }
+    return false;
+}
+
+// PowerShell 参数走 -EncodedCommand，免去一堆引号转义
+static wstring Base64OfUtf16(const wstring& s)
+{
+    static const wchar_t* T = L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::vector<unsigned char> b;
+    b.reserve(s.size() * 2);
+    for (wchar_t ch : s)
+    {
+        b.push_back((unsigned char)(ch & 0xFF));
+        b.push_back((unsigned char)((ch >> 8) & 0xFF));
+    }
+    wstring out;
+    for (size_t i = 0; i < b.size(); i += 3)
+    {
+        unsigned v = (unsigned)b[i] << 16;
+        if (i + 1 < b.size()) v |= (unsigned)b[i + 1] << 8;
+        if (i + 2 < b.size()) v |= (unsigned)b[i + 2];
+        out += T[(v >> 18) & 63];
+        out += T[(v >> 12) & 63];
+        out += (i + 1 < b.size()) ? T[(v >> 6) & 63] : L'=';
+        out += (i + 2 < b.size()) ? T[v & 63] : L'=';
+    }
+    return out;
+}
+
+static wstring FindPowerShell()
+{
+    const wchar_t* cands[] = {
+        L"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        L"C:\\Windows\\Sysnative\\WindowsPowerShell\\v1.0\\powershell.exe"
+    };
+    for (auto c : cands)
+        if (GetFileAttributesW(c) != INVALID_FILE_ATTRIBUTES)
+            return wstring(c);
+
+    wchar_t found[MAX_PATH] = {};
+    if (SearchPathW(nullptr, L"powershell.exe", nullptr, MAX_PATH, found, nullptr) > 0)
+        return wstring(found);
+    return wstring();
+}
+
+static wstring RunPowerShell(const wstring& script, wstring& outText)
+{
+    outText.clear();
+    wstring ps = FindPowerShell();
+    if (ps.empty()) return wstring(L"找不到 PowerShell");
+    wstring cmd = Quote(ps) + L" -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " +
+                  Base64OfUtf16(script);
+    int code = 0;
+    if (!RunHidden(cmd, code, outText)) return wstring(L"启动 PowerShell 失败");
+    return wstring();
+}
+
+// 挂上镜像，拿到盘符；mine=true 表示是这次挂上去的（收尾要卸掉）
+static bool MountIsoImage(const fs::path& iso, wchar_t& letter, bool& mine, wstring& err)
+{
+    letter = 0;
+    mine = false;
+    err.clear();
+
+    wstring q;
+    for (wchar_t ch : iso.wstring())
+    {
+        if (ch == L'\'') q += L"''";
+        else q += ch;
+    }
+
+    wstring script =
+        L"$ErrorActionPreference='Stop'\n"
+        L"$p='" + q + L"'\n"
+        L"$mine=0\n"
+        L"try{\n"
+        L" $d=Get-DiskImage -ImagePath $p -ErrorAction SilentlyContinue\n"
+        L" if(-not $d -or -not $d.Attached){ Mount-DiskImage -ImagePath $p -ErrorAction Stop | Out-Null; $mine=1 }\n"
+        L" $letter=''\n"
+        L" for($i=0;$i -lt 120;$i++){\n"
+        L"  $v=Get-DiskImage -ImagePath $p -ErrorAction SilentlyContinue | Get-Volume -ErrorAction SilentlyContinue\n"
+        L"  if($v -and $v.DriveLetter){ $letter=$v.DriveLetter; break }\n"
+        L"  Start-Sleep -Milliseconds 150\n"
+        L" }\n"
+        L" if($letter){ Write-Output ('XZDRIVE=' + $letter); Write-Output ('XZMINE=' + $mine) }\n"
+        L" else { Write-Output 'XZERR=镜像挂上了但没出现盘符'; if($mine -eq 1){ Dismount-DiskImage -ImagePath $p -ErrorAction SilentlyContinue | Out-Null } }\n"
+        L"}catch{ Write-Output ('XZERR=' + $_.Exception.Message); if($mine -eq 1){ try{ Dismount-DiskImage -ImagePath $p -ErrorAction SilentlyContinue | Out-Null }catch{} } }\n";
+
+    wstring outText;
+    wstring bad = RunPowerShell(script, outText);
+    if (!bad.empty())
+    {
+        err = bad;
+        return false;
+    }
+
+    size_t pos = 0;
+    while (pos < outText.size())
+    {
+        size_t nl = outText.find(L'\n', pos);
+        wstring ln = outText.substr(pos, nl == wstring::npos ? wstring::npos : nl - pos);
+        pos = (nl == wstring::npos) ? outText.size() : nl + 1;
+        while (!ln.empty() && (ln.back() == L'\r' || ln.back() == L' ')) ln.pop_back();
+        if (ln.rfind(L"XZDRIVE=", 0) == 0 && ln.size() > 8)
+            letter = ln[8];
+        else if (ln.rfind(L"XZMINE=", 0) == 0)
+            mine = (ln.size() > 7 && ln[7] == L'1');
+        else if (ln.rfind(L"XZERR=", 0) == 0)
+            err = ln.substr(6);
+    }
+    return letter != 0;
+}
+
+static void DismountIsoImage(const fs::path& iso)
+{
+    wstring q;
+    for (wchar_t ch : iso.wstring())
+    {
+        if (ch == L'\'') q += L"''";
+        else q += ch;
+    }
+    wstring script =
+        L"$ErrorActionPreference='SilentlyContinue'\n"
+        L"$p='" + q + L"'\n"
+        L"$d=Get-DiskImage -ImagePath $p -ErrorAction SilentlyContinue\n"
+        L"if($d -and $d.Attached){ Dismount-DiskImage -ImagePath $p | Out-Null }\n";
+    wstring outText;
+    RunPowerShell(script, outText);
+}
+
+struct IsoCopyCtx
+{
+    uint64_t bytesTotal = 0;
+    uint64_t bytesDone = 0;
+    size_t   filesTotal = 0;
+    size_t   filesDone = 0;
+    size_t   failed = 0;
+    std::chrono::steady_clock::time_point lastPost;
+};
+
+static DWORD CALLBACK IsoCopyProgress(LARGE_INTEGER, LARGE_INTEGER transferred,
+                                      LARGE_INTEGER, LARGE_INTEGER, DWORD, DWORD,
+                                      HANDLE, HANDLE, LPVOID data)
+{
+    IsoCopyCtx* c = reinterpret_cast<IsoCopyCtx*>(data);
+    auto now = std::chrono::steady_clock::now();
+    if (now - c->lastPost >= std::chrono::milliseconds(400))
+    {
+        c->lastPost = now;
+        uint64_t cur = c->bytesDone + (uint64_t)transferred.QuadPart;
+        int pct = c->bytesTotal ? (int)(cur * 100 / c->bytesTotal) : 0;
+        if (pct > 99) pct = 99;
+        PostStatus(FmtS(Tr(L"正在从光盘镜像复制：%s%%（%s / %s，第 %s 个文件）"),
+                        { std::to_wstring(pct),
+                          SizeText(cur),
+                          SizeText(c->bytesTotal),
+                          std::to_wstring(c->filesDone + 1) }));
+    }
+    return PROGRESS_CONTINUE;
+}
+
+// 把挂载出来的整盘复制到 dest，返回复制成功的文件数
+// 目录只遍历一遍（光驱上的每次元数据查询都慢），顺便拿到文件总数和总大小
+static size_t CopyIsoTree(const fs::path& srcRoot, const fs::path& destRoot, size_t& failed)
+{
+    struct Item
+    {
+        fs::path src;
+        fs::path rel;
+        uint64_t size = 0;
+    };
+
+    std::vector<Item> files;
+    std::vector<fs::path> dirs;
+    uint64_t bytesTotal = 0;
+
+    std::error_code ec;
+    for (auto it = fs::recursive_directory_iterator(srcRoot, fs::directory_options::skip_permission_denied, ec);
+         it != fs::recursive_directory_iterator(); it.increment(ec))
+    {
+        if (ec) { ec.clear(); continue; }
+        std::error_code e2;
+        fs::path rel = it->path().lexically_relative(srcRoot);
+        if (rel.empty()) continue;
+
+        if (it->is_directory(e2))
+        {
+            dirs.push_back(rel);
+            continue;
+        }
+        if (!it->is_regular_file(e2)) continue;
+
+        Item item;
+        item.src = it->path();
+        item.rel = rel;
+        std::error_code e3;
+        uintmax_t sz = it->file_size(e3);
+        if (!e3) item.size = (uint64_t)sz;
+        bytesTotal += item.size;
+        files.push_back(std::move(item));
+    }
+
+    for (const auto& d : dirs)
+    {
+        std::error_code e;
+        fs::create_directories(destRoot / d, e);
+    }
+
+    IsoCopyCtx ctx;
+    ctx.bytesTotal = bytesTotal;
+    ctx.filesTotal = files.size();
+    ctx.lastPost = std::chrono::steady_clock::now();
+    if (!files.empty())
+        PostStatus(FmtS(Tr(L"光盘镜像里共 %s 个文件（%s），开始复制..."),
+                        { std::to_wstring(files.size()), SizeText(bytesTotal) }));
+
+    for (const auto& f : files)
+    {
+        fs::path to = destRoot / f.rel;
+        std::error_code e;
+        fs::create_directories(to.parent_path(), e);
+        SetFileAttributesW(to.c_str(), FILE_ATTRIBUTE_NORMAL);
+        if (!CopyFileExW(f.src.c_str(), to.c_str(), IsoCopyProgress, &ctx, nullptr, 0))
+        {
+            ++ctx.failed;
+            ++ctx.filesDone;              // 算进进度，免得百分比卡住不动
+            ctx.bytesDone += f.size;
+            continue;
+        }
+        ++ctx.filesDone;
+        ctx.bytesDone += f.size;
+    }
+
+    failed = ctx.failed;
+    return ctx.filesDone - ctx.failed;
+}
+
+// 返回 0 成功，-1 表示挂载或复制没成（交给后面的普通引擎再试）
+static int ExtractIsoImage(const fs::path& iso, const fs::path& dest, size_t& outFiles)
+{
+    outFiles = 0;
+    wchar_t letter = 0;
+    bool mine = false;
+    wstring err;
+
+    PostStatus(Tr(L"正在挂载光盘镜像..."));
+    if (!MountIsoImage(iso, letter, mine, err))
+    {
+        Line(FmtS(Tr(L"挂载光盘镜像没成功：%s"), { err.empty() ? wstring(L"未知原因") : err }));
+        return -1;
+    }
+
+    fs::path srcRoot = fs::path(wstring(1, letter) + L":\\");
+    Line(FmtS(Tr(L"已挂载到 %s 盘，开始整盘复制..."), { wstring(1, letter) }));
+
+    size_t failed = 0;
+    outFiles = CopyIsoTree(srcRoot, dest, failed);
+
+    if (mine)
+        DismountIsoImage(iso);   // 是我们挂的，复制完就卸掉，别在系统里留个光驱
+
+    if (failed)
+        Line(FmtS(Tr(L"有 %s 个文件没能复制出来（可能是镜像里的坏块）"), { std::to_wstring(failed) }));
+
+    if (outFiles == 0)
+    {
+        Line(Tr(L"镜像挂上了，但一个文件都没复制出来"));
+        return -1;
+    }
+    return 0;
 }
 
 static int Extract(const fs::path& zip, fs::path dest, bool uniqueDest = true)
@@ -2692,16 +3001,49 @@ static int Extract(const fs::path& zip, fs::path dest, bool uniqueDest = true)
     dest = uniqueDest ? UniquePath(dest) : dest;
     fs::create_directories(dest, ec);
 
+    auto begin = std::chrono::steady_clock::now();
+
+    // 成功时的统一收尾（realFiles 有值就报实际解出的文件数）
+    auto finishOk = [&](size_t realFiles) -> int
+    {
+        double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+        Line(Tr(L"解压完成"));
+        Line(FmtS(Tr(L"输出目录：%s"), { dest.wstring() }));
+        if (realFiles)
+            Line(FmtS(Tr(L"已展开 %s 个文件"), { std::to_wstring(realFiles) }));
+        else if (indexed)
+            Line(FmtS(Tr(L"已展开 %s 个文件"), { std::to_wstring(CountFiles(info)) }));
+        wchar_t buf[80];
+        swprintf_s(buf, 80, Tr(L"耗时 %.2f 秒"), seconds);
+        Line(wstring(buf));
+
+        g_lastOutput = dest.wstring();
+        if (g_quiet)
+            ShellExecuteW(nullptr, L"open", dest.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        else if (g_guiMode && g_cfg.openAfter)
+            OpenResult(dest.wstring());
+        return 0;
+    };
+
+    Line(FmtS(Tr(L"正在解压：%s（%s）"), { zip.filename().wstring(), GuessFormatName(zip) }));
+
+    // 光盘镜像：tar 读不全 UDF（表现就是半天没反应、最后只出一个 txt），
+    // 改走 Windows 自带虚拟光驱，挂载后整盘复制，内容一个不少
+    if (IsIsoImage(zip))
+    {
+        Line(Tr(L"这是光盘镜像，先用 Windows 虚拟光驱挂载，再整盘复制..."));
+        size_t realFiles = 0;
+        if (ExtractIsoImage(zip, dest, realFiles) == 0)
+            return finishOk(realFiles);
+        Line(Tr(L"挂载复制没成，改用解压引擎再试一次..."));
+    }
+
     wstring tar = FindTar();
     if (tar.empty())
     {
         Line(Tr(L"系统里找不到 tar.exe（Windows 10 1803 及以上才有），无法解压。"));
         return 2;
     }
-
-    Line(FmtS(Tr(L"正在解压：%s（%s）"), { zip.filename().wstring(), GuessFormatName(zip) }));
-
-    auto begin = std::chrono::steady_clock::now();
 
     auto runExtract = [&](wstring& outText, const wstring& extraArgs) -> int
     {
@@ -2773,8 +3115,6 @@ static int Extract(const fs::path& zip, fs::path dest, bool uniqueDest = true)
         }
     }
 
-    double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
-
     if (code != 0)
     {
         g_password.clear();     // 别让错密码留到下一个包
@@ -2788,20 +3128,7 @@ static int Extract(const fs::path& zip, fs::path dest, bool uniqueDest = true)
         return 4;
     }
 
-    Line(Tr(L"解压完成"));
-    Line(FmtS(Tr(L"输出目录：%s"), { dest.wstring() }));
-    if (indexed)
-        Line(FmtS(Tr(L"已展开 %s 个文件"), { std::to_wstring(CountFiles(info)) }));
-    wchar_t buf[80];
-    swprintf_s(buf, 80, Tr(L"耗时 %.2f 秒"), seconds);
-    Line(wstring(buf));
-
-    g_lastOutput = dest.wstring();
-    if (g_quiet)
-        ShellExecuteW(nullptr, L"open", dest.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-    else if (g_guiMode && g_cfg.openAfter)
-        OpenResult(dest.wstring());
-    return 0;
+    return finishOk(0);
 }
 
 static int ListContent(const fs::path& zip)
@@ -4155,6 +4482,17 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_APP_ASKPASS:
         return AskPasswordDialog() ? 1 : 0;
 
+    case WM_APP_STATUS:
+    {
+        wstring* s = reinterpret_cast<wstring*>(lp);
+        if (s)
+        {
+            SetStatus(*s);
+            delete s;
+        }
+        return 0;
+    }
+
     case WM_APP_DONE:
         g_busy = false;
         KillTimer(hwnd, 1);
@@ -4227,7 +4565,7 @@ static const int SET_W = 620;
 static const int SET_H = 1006;
 
 // ---------------------------------------------------------------- 检查更新
-static const wchar_t* kAppVer    = L"2.3";
+static const wchar_t* kAppVer    = L"2.4";
 static const wchar_t* kReleaseUrl = L"https://github.com/XiaoChen126126/XiaoChen-Zip/releases";
 
 // "v1.9.2" / "1.9" → 数字串，方便逐段比大小
@@ -7335,10 +7673,13 @@ static int RunUninstall(bool quiet)
     // 6) 让 cmd 等一秒，把这支 exe 和空目录删掉。
     //    注意必须先 cd 到 Windows 目录：双击卸载时进程的工作目录就是安装目录，
     //    cmd 继承过去就把自己要删的目录占住了，rmdir 一定失败，留下一个空文件夹。
+    //    删目录要重试几次：主程序刚退出时可能还被 Defender 扫描锁着，一次 rmdir 会漏。
     wchar_t winDir[MAX_PATH] = {};
     if (!GetWindowsDirectoryW(winDir, MAX_PATH)) wcscpy_s(winDir, L"C:\\Windows");
     wstring cmd = L"/c cd /d \"" + wstring(winDir) + L"\" & ping -n 3 127.0.0.1 >nul & del /f /q \"" +
-                  self + L"\" & rmdir /s /q \"" + dir.wstring() + L"\"";
+                  self + L"\"";
+    for (int i = 0; i < 5; ++i)
+        cmd += L" & rmdir /s /q \"" + dir.wstring() + L"\" & ping -n 3 127.0.0.1 >nul";
     ShellExecuteW(nullptr, L"open", L"cmd.exe", cmd.c_str(), winDir, SW_HIDE);
     return 0;
 }

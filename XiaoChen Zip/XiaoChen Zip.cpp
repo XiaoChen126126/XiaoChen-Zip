@@ -33,6 +33,8 @@
 #include <map>
 #include <set>
 #include <numeric>
+#include <atomic>
+#include <mutex>
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
@@ -5410,6 +5412,10 @@ static void PvInvalidateBody();
 static void ShowSettings();
 static void OpenPreview();
 static void ShowPro();
+static void ShowDownloader();
+static void ShowAccount();
+static HWND g_dlWnd;   // 下载器窗口（自检截图要用，先声明）
+static HWND g_accWnd;  // 账号窗口（同上）
 static bool AskPasswordDialog();
 static bool ShowAddDialog();
 
@@ -6159,6 +6165,27 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 InvalidateRect(g_proWnd, nullptr, FALSE);
                 UpdateWindow(g_proWnd);
                 ShotWindow(g_proWnd, g_shotPath + L"_pro10.png");
+                g_proSel = 13;
+                InvalidateRect(g_proWnd, nullptr, FALSE);
+                UpdateWindow(g_proWnd);
+                ShotWindow(g_proWnd, g_shotPath + L"_pro13.png");
+
+                ShowDownloader();
+                if (g_dlWnd)
+                {
+                    UpdateWindow(g_dlWnd);
+                    Sleep(60);
+                    ShotWindow(g_dlWnd, g_shotPath + L"_dl.png");
+                    DestroyWindow(g_dlWnd);
+                }
+                ShowAccount();
+                if (g_accWnd)
+                {
+                    UpdateWindow(g_accWnd);
+                    Sleep(60);
+                    ShotWindow(g_accWnd, g_shotPath + L"_acc.png");
+                    DestroyWindow(g_accWnd);
+                }
                 DestroyWindow(g_proWnd);
             }
             PostQuitMessage(0);
@@ -6254,7 +6281,7 @@ static const int SET_W = 620;
 static const int SET_H = 1006;
 
 // ---------------------------------------------------------------- 检查更新
-static const wchar_t* kAppVer    = L"2.6";
+static const wchar_t* kAppVer    = L"2.7";
 static const wchar_t* kReleaseUrl = L"https://github.com/XiaoChen126126/XiaoChen-Zip/releases";
 
 // "v1.9.2" / "1.9" → 数字串，方便逐段比大小
@@ -7681,15 +7708,21 @@ static bool ShotWindow(HWND h, const wstring& file)
     int w = rc.right - rc.left, ht = rc.bottom - rc.top;
     if (w <= 0 || ht <= 0) return false;
 
-    HDC hdcScreen = GetDC(nullptr);
-    HDC hdcMem = CreateCompatibleDC(hdcScreen);
-    HBITMAP hbm = CreateCompatibleBitmap(hdcScreen, w, ht);
+    // 自绘窗口用 PrintWindow 常抓到大半张空白（WM_PAINT 走的是 BeginPaint 的 DC），
+    // 所以这里先强制重画一遍，再从窗口自身 DC 拷像素。
+    RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+    Sleep(120);
+    UpdateWindow(h);
+
+    HDC hdcSrc = GetDC(h);
+    HDC hdcMem = CreateCompatibleDC(hdcSrc);
+    HBITMAP hbm = CreateCompatibleBitmap(hdcSrc, w, ht);
     HGDIOBJ old = SelectObject(hdcMem, hbm);
     if (hdcMem && hbm)
-        PrintWindow(h, hdcMem, PW_CLIENTONLY | 2 /* PW_RENDERFULLCONTENT */);
+        BitBlt(hdcMem, 0, 0, w, ht, hdcSrc, 0, 0, SRCCOPY);
     SelectObject(hdcMem, old);
     DeleteDC(hdcMem);
-    ReleaseDC(nullptr, hdcScreen);
+    ReleaseDC(h, hdcSrc);
 
     CLSID png{};
     bool ok = false;
@@ -8549,12 +8582,14 @@ static const ProToolDef kProTools[] =
     { L"一键体检",   L"加密状态、目录完整性、逐字节校验、体积结构，一份报告全看完。" },
     { L"增量备份",   L"只压上次之后变化过的文件，按份数滚动清理旧备份，也能按天自动跑。" },
     { L"密码保险库", L"常用解压密码用当前 Windows 账户的密钥加密保存，打开加密包时自动填入。" },
+    { L"链接下载",   L"粘一个 http / https 链接就能下：自动跟跳转、断点续传、实时速度和剩余时间。给的是一条网页时，会自己在页面里找真正的文件直链。需要登录的网盘分享页不代登录，也不绕会员。" },
+    { L"账号与云同步", L"用 GitHub 账号登录，读出你的头像和资料，令牌只在本机加密保存。账号里能存东西：把设置和密码保险库备份成你账号下的私有 Gist，换一台电脑登录同一账号就能取回来。" },
 };
 
 static const int kProToolCount = (int)(sizeof(kProTools) / sizeof(kProTools[0]));
 
 static const int PRO_W = 940;
-static const int PRO_H = 640;
+static const int PRO_H = 700;
 
 // 左边列表每一行的位置
 static RECT ProRowRect(int i)
@@ -8809,6 +8844,1582 @@ static bool AskTextDialog(const wstring& title, const wstring& hint,
     return ok;
 }
 
+// ================================================================ 链接下载器
+//
+// 工具箱第 13 项。粘一个 http / https 链接就能下：自动跟跳转、断点续传、
+// 进度与速度。给的是一条网页时，会去页面里找真正的文件直链。
+// 只做公开可下载的东西：需要登录的网盘分享页不代登录，也不绕会员限制。
+
+static const int DL_W = 960;
+static const int DL_H = 560;
+
+// g_dlWnd 已在前置声明处定义
+static HWND g_dlUrlEdit = nullptr, g_dlDirEdit = nullptr, g_dlNameEdit = nullptr;
+static std::thread g_dlThread;
+static std::atomic<int>  g_dlPhase{ 0 };          // 0 空闲 1 下载中 2 完成 3 失败 4 已取消
+static std::atomic<unsigned long long> g_dlDone{ 0 };
+static std::atomic<unsigned long long> g_dlTotal{ 0 };
+static std::atomic<bool> g_dlCancel{ false };
+static std::mutex     g_dlMtx;
+static std::wstring   g_dlMsg;
+static std::wstring   g_dlOutPath;
+static DWORD          g_dlLastTick = 0;
+static unsigned long long g_dlLastBytes = 0;
+static double         g_dlSpeed = 0;
+static int            g_dlHover = -1;
+
+#define DL_DONE_MSG (WM_APP + 41)
+#define DL_TICK_ID  21
+
+static void DlSetMsg(const std::wstring& m)
+{
+    std::lock_guard<std::mutex> lk(g_dlMtx);
+    g_dlMsg = m;
+}
+
+static std::wstring DlGetMsg()
+{
+    std::lock_guard<std::mutex> lk(g_dlMtx);
+    return g_dlMsg;
+}
+
+static std::string U8OfWide(const std::wstring& s)
+{
+    if (s.empty()) return std::string();
+    int len = WideCharToMultiByte(CP_UTF8, 0, s.c_str(), (int)s.size(), nullptr, 0, nullptr, nullptr);
+    if (len <= 0) return std::string();
+    std::string r((size_t)len, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, s.c_str(), (int)s.size(), r.data(), len, nullptr, nullptr);
+    return r;
+}
+
+struct UrlBits
+{
+    bool tls = true;
+    std::wstring host;
+    std::wstring path;
+    INTERNET_PORT port = INTERNET_DEFAULT_HTTPS_PORT;
+};
+
+static bool SplitUrl(const std::wstring& url, UrlBits& out)
+{
+    URL_COMPONENTS uc{};
+    uc.dwStructSize = sizeof(uc);
+    wchar_t scheme[32] = {}, host[512] = {}, path[4096] = {};
+    uc.lpszScheme = scheme;     uc.dwSchemeLength = 31;
+    uc.lpszHostName = host;     uc.dwHostNameLength = 511;
+    uc.lpszUrlPath = path;      uc.dwUrlPathLength = 4095;
+
+    if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc)) return false;
+    if (uc.nScheme != INTERNET_SCHEME_HTTPS && uc.nScheme != INTERNET_SCHEME_HTTP) return false;
+    if (!host[0]) return false;
+
+    out.tls = (uc.nScheme == INTERNET_SCHEME_HTTPS);
+    out.host = host;
+    out.path = path[0] ? path : L"/";
+    out.port = uc.nPort ? uc.nPort : (out.tls ? INTERNET_DEFAULT_HTTPS_PORT : INTERNET_DEFAULT_HTTP_PORT);
+    return true;
+}
+
+static std::wstring UrlRoot(const UrlBits& b)
+{
+    std::wstring r = b.tls ? L"https://" : L"http://";
+    r += b.host;
+    INTERNET_PORT def = b.tls ? INTERNET_DEFAULT_HTTPS_PORT : INTERNET_DEFAULT_HTTP_PORT;
+    if (b.port != def) r += L":" + std::to_wstring(b.port);
+    return r;
+}
+
+// 相对链接 → 绝对链接
+static std::wstring UrlAbs(const std::wstring& base, const std::wstring& rel)
+{
+    if (rel.empty()) return std::wstring();
+    if (rel.compare(0, 7, L"http://") == 0 || rel.compare(0, 8, L"https://") == 0) return rel;
+    if (rel.compare(0, 2, L"//") == 0)
+    {
+        UrlBits b;
+        if (!SplitUrl(base, b)) return std::wstring();
+        return (b.tls ? L"https:" : L"http:") + rel;
+    }
+
+    UrlBits b;
+    if (!SplitUrl(base, b)) return std::wstring();
+    if (rel[0] == L'/') return UrlRoot(b) + rel;
+
+    std::wstring dir = b.path;
+    size_t s = dir.find_last_of(L'/');
+    dir = (s == std::wstring::npos) ? L"/" : dir.substr(0, s + 1);
+    return UrlRoot(b) + dir + rel;
+}
+
+// 读一页文本（上限 4MB），用来嗅探直链
+static bool HttpGetText(const std::wstring& url, std::string& body, std::wstring& err)
+{
+    UrlBits b;
+    if (!SplitUrl(url, b)) { err = Tr(L"链接格式不对，要 http 或 https 开头"); return false; }
+
+    HINTERNET ses = WinHttpOpen(L"XiaoChen-Zip", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!ses) { err = Tr(L"初始化网络失败"); return false; }
+    WinHttpSetTimeouts(ses, 8000, 8000, 15000, 20000);
+
+    HINTERNET con = WinHttpConnect(ses, b.host.c_str(), b.port, 0);
+    if (!con) { WinHttpCloseHandle(ses); err = Tr(L"连不上这个网站"); return false; }
+
+    HINTERNET req = WinHttpOpenRequest(con, L"GET", b.path.c_str(), nullptr, WINHTTP_NO_REFERER,
+                                       WINHTTP_DEFAULT_ACCEPT_TYPES, b.tls ? WINHTTP_FLAG_SECURE : 0);
+    if (!req)
+    {
+        WinHttpCloseHandle(con); WinHttpCloseHandle(ses);
+        err = Tr(L"建不起请求");
+        return false;
+    }
+    DWORD pol = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+    WinHttpSetOption(req, WINHTTP_OPTION_REDIRECT_POLICY, &pol, sizeof(pol));
+    WinHttpAddRequestHeaders(req, L"User-Agent: XiaoChen-Zip\r\nAccept: */*\r\n", (DWORD)-1,
+                             WINHTTP_ADDREQ_FLAG_ADD);
+
+    bool ok = false;
+    if (WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
+        && WinHttpReceiveResponse(req, nullptr))
+    {
+        DWORD code = 0, n = sizeof(code);
+        WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                            WINHTTP_HEADER_NAME_BY_INDEX, &code, &n, WINHTTP_NO_HEADER_INDEX);
+        if (code == 200)
+        {
+            ok = true;
+            for (;;)
+            {
+                DWORD got = 0;
+                if (!WinHttpQueryDataAvailable(req, &got) || got == 0) break;
+                std::string buf(got, '\0');
+                DWORD read = 0;
+                if (!WinHttpReadData(req, &buf[0], got, &read) || read == 0) break;
+                body.append(buf.data(), read);
+                if (body.size() > 4u * 1024 * 1024) break;
+            }
+        }
+        else
+        {
+            err = FmtS(Tr(L"网站返回 %s"), { std::to_wstring(code) });
+        }
+    }
+    else
+    {
+        err = Tr(L"网络没通，或者这个地址打不开");
+    }
+
+    WinHttpCloseHandle(req);
+    WinHttpCloseHandle(con);
+    WinHttpCloseHandle(ses);
+    return ok;
+}
+
+// 从网页里挑一个像文件的链接
+static std::wstring SniffLink(const std::string& html, const std::wstring& pageUrl)
+{
+    static const char* kExts[] = {
+        ".zip", ".rar", ".7z", ".exe", ".msi", ".iso", ".apk",
+        ".mp4", ".mkv", ".avi", ".mov", ".flv", ".mp3", ".flac", ".wav",
+        ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+        ".tar", ".gz", ".bz2", ".xz", ".txt"
+    };
+
+    std::wstring best;
+    size_t pos = 0;
+    for (;;)
+    {
+        size_t href = html.find("href=", pos);
+        size_t src = html.find("src=", pos);
+        size_t at;
+        if (href == std::string::npos) at = src;
+        else if (src == std::string::npos) at = href;
+        else at = (href < src) ? href : src;
+        if (at == std::string::npos) break;
+
+        size_t p = at + 5;
+        while (p < html.size() && (html[p] == ' ' || html[p] == '"' || html[p] == '\'')) ++p;
+        size_t q = p;
+        while (q < html.size() && html[q] != '"' && html[q] != '\'' && html[q] != '>'
+               && !isspace((unsigned char)html[q])) ++q;
+        pos = (q > at + 5) ? q : at + 5;
+        if (q <= p) continue;
+
+        std::string raw = html.substr(p, q - p);
+        std::string lower = raw;
+        for (auto& c : lower) c = (char)tolower((unsigned char)c);
+
+        bool hit = false;
+        for (const char* e : kExts)
+        {
+            size_t L = strlen(e);
+            if (lower.size() > L && lower.compare(lower.size() - L, L, e) == 0) { hit = true; break; }
+        }
+        if (!hit) continue;
+
+        std::wstring w = WideOfUtf8(raw);
+        w = UrlAbs(pageUrl, w);
+        if (w.empty()) continue;
+        if (best.empty()) best = w;
+    }
+    return best;
+}
+
+// 带进度的下载（断点续传：先写 .part，好了再改名）
+static bool HttpFetchFile(const std::wstring& url, const fs::path& out, std::wstring& ctype,
+                          std::wstring& err)
+{
+    UrlBits b;
+    if (!SplitUrl(url, b)) { err = Tr(L"链接格式不对"); return false; }
+
+    HINTERNET ses = WinHttpOpen(L"XiaoChen-Zip", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!ses) { err = Tr(L"初始化网络失败"); return false; }
+    WinHttpSetTimeouts(ses, 10000, 10000, 30000, 60000);
+
+    HINTERNET con = WinHttpConnect(ses, b.host.c_str(), b.port, 0);
+    if (!con) { WinHttpCloseHandle(ses); err = Tr(L"连不上下载服务器"); return false; }
+
+    HINTERNET req = WinHttpOpenRequest(con, L"GET", b.path.c_str(), nullptr, WINHTTP_NO_REFERER,
+                                       WINHTTP_DEFAULT_ACCEPT_TYPES, b.tls ? WINHTTP_FLAG_SECURE : 0);
+    if (!req)
+    {
+        WinHttpCloseHandle(con); WinHttpCloseHandle(ses);
+        err = Tr(L"建不起下载请求");
+        return false;
+    }
+    DWORD pol = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+    WinHttpSetOption(req, WINHTTP_OPTION_REDIRECT_POLICY, &pol, sizeof(pol));
+    WinHttpAddRequestHeaders(req, L"User-Agent: XiaoChen-Zip\r\nAccept: */*\r\n", (DWORD)-1,
+                             WINHTTP_ADDREQ_FLAG_ADD);
+
+    fs::path part = out;
+    part += L".part";
+
+    std::error_code ec;
+    unsigned long long have = 0;
+    if (fs::exists(part, ec)) have = (unsigned long long)fs::file_size(part, ec);
+
+    if (have > 0)
+    {
+        std::wstring range = L"Range: bytes=" + std::to_wstring(have) + L"-\r\n";
+        WinHttpAddRequestHeaders(req, range.c_str(), (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD);
+    }
+
+    bool ok = false;
+    if (WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
+        && WinHttpReceiveResponse(req, nullptr))
+    {
+        DWORD code = 0, n = sizeof(code);
+        WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                            WINHTTP_HEADER_NAME_BY_INDEX, &code, &n, WINHTTP_NO_HEADER_INDEX);
+
+        wchar_t ct[256] = {};
+        DWORD ctLen = sizeof(ct);
+        if (WinHttpQueryHeaders(req, WINHTTP_QUERY_CONTENT_TYPE, WINHTTP_HEADER_NAME_BY_INDEX,
+                                ct, &ctLen, WINHTTP_NO_HEADER_INDEX))
+            ctype = ct;
+
+        if (code == 200 || code == 206)
+        {
+            unsigned long long resume = (code == 206) ? have : 0;
+
+            wchar_t lenBuf[64] = {};
+            DWORD lenSize = sizeof(lenBuf);
+            unsigned long long bodyLen = 0;
+            if (WinHttpQueryHeaders(req, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX,
+                                    lenBuf, &lenSize, WINHTTP_NO_HEADER_INDEX))
+                bodyLen = _wcstoui64(lenBuf, nullptr, 10);
+            g_dlTotal = resume ? resume + bodyLen : bodyLen;
+
+            std::ofstream f(part, std::ios::binary | (resume ? std::ios::app : std::ios::trunc));
+            if (!f)
+            {
+                err = Tr(L"写不了这个位置，换个保存目录试试");
+            }
+            else
+            {
+                g_dlDone = resume;
+                ok = true;
+                for (;;)
+                {
+                    if (g_dlCancel) { ok = false; err = Tr(L"已取消"); break; }
+                    DWORD got = 0;
+                    if (!WinHttpQueryDataAvailable(req, &got) || got == 0) break;
+                    std::string buf(got, '\0');
+                    DWORD read = 0;
+                    if (!WinHttpReadData(req, &buf[0], got, &read) || read == 0) break;
+                    f.write(buf.data(), read);
+                    g_dlDone += read;
+                }
+                f.close();
+
+                if (ok)
+                {
+                    unsigned long long total = g_dlTotal;
+                    if (total && g_dlDone < total)
+                    {
+                        ok = false;
+                        err = FmtS(Tr(L"只下到 %s / %s，连接断了。再点一次「开始下载」会接着下"),
+                                   { SizeText(g_dlDone.load()), SizeText(total) });
+                    }
+                }
+            }
+        }
+        else if (code == 416)
+        {
+            err = Tr(L"这个文件已经下完了");
+        }
+        else
+        {
+            err = FmtS(Tr(L"服务器返回 %s，不给下"), { std::to_wstring(code) });
+        }
+    }
+    else
+    {
+        err = Tr(L"网络断开了");
+    }
+
+    WinHttpCloseHandle(req);
+    WinHttpCloseHandle(con);
+    WinHttpCloseHandle(ses);
+
+    if (ok)
+    {
+        fs::remove(out, ec);
+        fs::rename(part, out, ec);
+        if (ec)
+        {
+            ok = false;
+            err = Tr(L"下好了但改名失败，去看看那个 .part 文件");
+        }
+    }
+    return ok;
+}
+
+static std::wstring DlNameFromUrl(const std::wstring& url)
+{
+    UrlBits b;
+    if (!SplitUrl(url, b)) return L"download.bin";
+    std::wstring p = b.path;
+    size_t s = p.find_last_of(L'/');
+    std::wstring name = (s == std::wstring::npos) ? p : p.substr(s + 1);
+    if (name.empty()) return L"download.bin";
+    if (name.find(L'?') != std::wstring::npos) name = name.substr(0, name.find(L'?'));
+    for (auto& c : name)
+        if (c == L'\\' || c == L'/' || c == L':' || c == L'*' || c == L'?' || c == L'"'
+            || c == L'<' || c == L'>' || c == L'|')
+            c = L'_';
+    return name.empty() ? L"download.bin" : name;
+}
+
+static std::wstring DlDefaultDir()
+{
+    PWSTR p = nullptr;
+    std::wstring d;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &p)) && p) d = p;
+    if (p) CoTaskMemFree(p);
+    if (d.empty()) d = L".";
+    return d;
+}
+
+static void DlWorker(std::wstring url, std::wstring dir, std::wstring name)
+{
+    g_dlPhase = 1;
+    g_dlDone = 0;
+    g_dlTotal = 0;
+    DlSetMsg(Tr(L"正在连着服务器……"));
+
+    std::error_code ec;
+    fs::create_directories(fs::path(dir), ec);
+
+    if (name.empty()) name = DlNameFromUrl(url);
+    fs::path out = fs::path(dir) / name;
+
+    std::wstring err, ctype;
+    bool ok = HttpFetchFile(url, out, ctype, err);
+
+    // 拿到的是一张网页 → 去页面里找真正的文件
+    if (ok && (ctype.find(L"html") != std::wstring::npos))
+    {
+        fs::remove(out, ec);
+        DlSetMsg(Tr(L"这个链接是一张网页，正在里面找文件地址……"));
+
+        std::string body;
+        std::wstring herr;
+        if (HttpGetText(url, body, herr))
+        {
+            std::wstring direct = SniffLink(body, url);
+            if (!direct.empty())
+            {
+                std::wstring n2 = DlNameFromUrl(direct);
+                if (!n2.empty() && n2 != L"download.bin") name = n2;
+                out = fs::path(dir) / name;
+                DlSetMsg(Tr(L"找到文件地址，开始下：") + name);
+                ok = HttpFetchFile(direct, out, ctype, err);
+            }
+            else
+            {
+                ok = false;
+                err = Tr(L"页面里没找到能直接下的文件。要登录才能下的网盘分享页，本工具不代登录，也不绕会员。");
+            }
+        }
+        else
+        {
+            ok = false;
+            err = herr;
+        }
+    }
+
+    if (g_dlCancel)
+    {
+        g_dlPhase = 4;
+        DlSetMsg(Tr(L"已取消。已经下到的部分留在 .part 里，下次接着来。"));
+    }
+    else if (ok)
+    {
+        g_dlPhase = 2;
+        std::lock_guard<std::mutex> lk(g_dlMtx);
+        g_dlOutPath = out.wstring();
+        g_dlMsg = FmtS(Tr(L"下完了：%s（%s）"), { name, SizeText(g_dlDone.load()) });
+    }
+    else
+    {
+        g_dlPhase = 3;
+        DlSetMsg(err);
+    }
+
+    if (g_dlWnd) PostMessageW(g_dlWnd, DL_DONE_MSG, 0, 0);
+}
+
+// ---- 下载器窗口
+static const int DL_HOT_PASTE = 1, DL_HOT_BROWSE = 2, DL_HOT_START = 3;
+static const int DL_HOT_STOP = 4, DL_HOT_OPEN = 5, DL_HOT_CLOSE = 6;
+
+// 命中判定：形参按值传，才能取到地址做 PtInRect
+static bool HitRect(RECT r, POINT p) { return PtInRect(&r, p) != 0; }
+
+static RECT DlRectPaste()  { return RECT{ S(724), S(124), S(840), S(156) }; }
+static RECT DlRectBrowse() { return RECT{ S(724), S(192), S(840), S(224) }; }
+static RECT DlRectStart()  { return RECT{ S(44), S(462), S(180), S(504) }; }
+static RECT DlRectStop()   { return RECT{ S(190), S(462), S(320), S(504) }; }
+static RECT DlRectOpen()   { return RECT{ S(330), S(462), S(470), S(504) }; }
+static RECT DlRectClose()  { return RECT{ S(DL_W - 104), S(22), S(DL_W - 44), S(52) }; }
+
+static void DlLayoutEdits(HWND hwnd)
+{
+    if (g_dlUrlEdit)  MoveWindow(g_dlUrlEdit,  S(44), S(124), S(DL_W - 44 - 220), S(32), TRUE);
+    if (g_dlDirEdit)  MoveWindow(g_dlDirEdit,  S(44), S(192), S(DL_W - 44 - 220), S(32), TRUE);
+    if (g_dlNameEdit) MoveWindow(g_dlNameEdit, S(44), S(260), S(DL_W - 44 - 220), S(32), TRUE);
+}
+
+static void PaintDl(HWND hwnd)
+{
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(hwnd, &ps);
+
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    HBRUSH bg = CreateSolidBrush(C_BG);
+    FillRect(dc, &rc, bg);
+    DeleteObject(bg);
+
+    DrawTextIn(dc, Tr(L"链接下载"), RECT{ S(44), S(22), S(DL_W - 160), S(56) },
+               g_fTitle, C_TEXT, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, Tr(L"粘链接就下 · 支持断点续传 · 网页里会自动找直链"),
+               RECT{ S(44), S(58), S(DL_W - 160), S(82) },
+               g_fSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    RECT rclose = DlRectClose();
+    DrawTextIn(dc, Tr(L"关闭"), rclose, g_fBtn,
+               g_dlHover == DL_HOT_CLOSE ? C_ACCENT : C_SUB, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+    DrawTextIn(dc, Tr(L"链接"), RECT{ S(44), S(98), S(200), S(120) }, g_fSub, C_SUB,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, Tr(L"保存到"), RECT{ S(44), S(166), S(200), S(188) }, g_fSub, C_SUB,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, Tr(L"文件名"), RECT{ S(44), S(234), S(200), S(256) }, g_fSub, C_SUB,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, Tr(L"留空就按链接自己取"), RECT{ S(724), S(262), S(920), S(290) },
+               g_fStatus, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    struct SmallBtn { RECT r; int id; const wchar_t* t; };
+    SmallBtn sbs[] = {
+        { DlRectPaste(),  DL_HOT_PASTE,  L"从剪贴板" },
+        { DlRectBrowse(), DL_HOT_BROWSE, L"选目录" },
+    };
+    for (auto& h : sbs)
+    {
+        FillRound(dc, h.r, S(8), g_dlHover == h.id ? C_HOVER : C_PANEL2);
+        StrokeRound(dc, h.r, S(8), C_BORDER, 1);
+        DrawTextIn(dc, Tr(h.t), h.r, g_fBtn, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    }
+
+    // 进度
+    RECT bar{ S(44), S(310), S(DL_W - 44), S(340) };
+    FillRound(dc, bar, S(10), C_PROGBG);
+    unsigned long long done = g_dlDone, total = g_dlTotal;
+    if (total > 0)
+    {
+        double frac = (double)done / (double)total;
+        if (frac > 1.0) frac = 1.0;
+        int w = (int)((bar.right - bar.left) * frac);
+        if (w > S(6))
+        {
+            RECT fill{ bar.left, bar.top, bar.left + w, bar.bottom };
+            FillRound(dc, fill, S(10), C_ACCENT);
+        }
+    }
+
+    std::wstring st;
+    int phase = g_dlPhase;
+    if (phase == 1)
+    {
+        std::wstring totalTxt = total ? SizeText(total) : wstring(Tr(L"未知"));
+        std::wstring line = FmtS(Tr(L"已下 %s / %s"), { SizeText(done), totalTxt });
+        if (g_dlSpeed > 0)
+            line += FmtS(Tr(L"   %s/s"), { SizeText((unsigned long long)g_dlSpeed) });
+        if (total > done && g_dlSpeed > 0)
+        {
+            double left = (double)(total - done) / g_dlSpeed;
+            if (left < 3600)
+                line += FmtS(Tr(L"   还剩 %s 秒"), { std::to_wstring((int)left) });
+        }
+        st = line;
+    }
+
+    RECT rstate{ S(44), S(352), S(DL_W - 44), S(444) };
+    DrawTextIn(dc, DlGetMsg(), rstate, g_fStatus, C_SUB, DT_LEFT | DT_WORDBREAK | DT_TOP);
+    if (!st.empty())
+        DrawTextIn(dc, st, RECT{ S(44), S(430), S(DL_W - 44), S(454) }, g_fStatus, C_TEXT,
+                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    // 按钮
+    RECT start = DlRectStart(), stop = DlRectStop(), open = DlRectOpen();
+    bool busy = (phase == 1);
+    FillRound(dc, start, S(9), busy ? C_DISABLED : (g_dlHover == DL_HOT_START ? C_ACCENT_HI : C_ACCENT));
+    DrawTextIn(dc, busy ? Tr(L"下载中") : Tr(L"开始下载"), start, g_fBtn, RGB(255, 255, 255),
+               DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+    FillRound(dc, stop, S(9), g_dlHover == DL_HOT_STOP ? C_HOVER : C_PANEL2);
+    StrokeRound(dc, stop, S(9), C_BORDER, 1);
+    DrawTextIn(dc, Tr(L"取消"), stop, g_fBtn, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+    FillRound(dc, open, S(9), g_dlHover == DL_HOT_OPEN ? C_HOVER : C_PANEL2);
+    StrokeRound(dc, open, S(9), C_BORDER, 1);
+    DrawTextIn(dc, Tr(L"打开所在文件夹"), open, g_fBtn, C_TEXT, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+    DrawTextIn(dc, Tr(L"只下公开可访问的东西。要登录才能看的网盘分享页，请先在浏览器里登录、拿到直链再粘进来。"),
+               RECT{ S(44), S(514), S(DL_W - 44), S(544) }, g_fStatus, C_SUB,
+               DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    EndPaint(hwnd, &ps);
+}
+
+static void DlReadEdits(std::wstring& url, std::wstring& dir, std::wstring& name)
+{
+    wchar_t buf[4096];
+    if (g_dlUrlEdit)  { GetWindowTextW(g_dlUrlEdit, buf, 4096); url = buf; }
+    if (g_dlDirEdit)  { GetWindowTextW(g_dlDirEdit, buf, 4096); dir = buf; }
+    if (g_dlNameEdit) { GetWindowTextW(g_dlNameEdit, buf, 4096); name = buf; }
+}
+
+static void DlStart(HWND hwnd)
+{
+    if (g_dlPhase == 1) return;
+
+    std::wstring url, dir, name;
+    DlReadEdits(url, dir, name);
+    while (!url.empty() && (url.front() == L' ' || url.front() == L'\r' || url.front() == L'\n'))
+        url.erase(url.begin());
+    if (url.empty())
+    {
+        DlSetMsg(Tr(L"先粘一条链接进来。"));
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return;
+    }
+    if (dir.empty())
+    {
+        dir = DlDefaultDir();
+        SetWindowTextW(g_dlDirEdit, dir.c_str());
+    }
+
+    if (g_dlThread.joinable()) g_dlThread.join();
+    g_dlCancel = false;
+    g_dlPhase = 1;
+    g_dlSpeed = 0;
+    g_dlLastTick = GetTickCount();
+    g_dlLastBytes = 0;
+    SetTimer(hwnd, DL_TICK_ID, 300, nullptr);
+    DlSetMsg(Tr(L"准备开始……"));
+
+    g_dlThread = std::thread(DlWorker, url, dir, name);
+    InvalidateRect(hwnd, nullptr, FALSE);
+}
+
+static LRESULT CALLBACK DlProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg)
+    {
+    case WM_CREATE:
+    {
+        HINSTANCE hinst = GetModuleHandleW(nullptr);
+        g_dlUrlEdit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
+                                      S(44), S(124), S(DL_W - 264), S(32), hwnd, (HMENU)101, hinst, nullptr);
+        g_dlDirEdit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
+                                      S(44), S(192), S(DL_W - 264), S(32), hwnd, (HMENU)102, hinst, nullptr);
+        g_dlNameEdit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
+                                       S(44), S(260), S(DL_W - 264), S(32), hwnd, (HMENU)103, hinst, nullptr);
+        for (HWND e : { g_dlUrlEdit, g_dlDirEdit, g_dlNameEdit })
+            SendMessageW(e, WM_SETFONT, (WPARAM)g_fBtn, TRUE);
+        SetWindowTextW(g_dlDirEdit, DlDefaultDir().c_str());
+
+        DlSetMsg(Tr(L"粘一条链接，选个目录，点「开始下载」。中途关窗口也没事，会接着下。"));
+        return 0;
+    }
+
+    case WM_PAINT:
+        PaintDl(hwnd);
+        return 0;
+
+    case WM_ERASEBKGND:
+        return 1;
+
+    case WM_CTLCOLOREDIT:
+        SetTextColor((HDC)wp, C_TEXT);
+        SetBkColor((HDC)wp, C_PANEL2);
+        return (LRESULT)g_brPanel2;
+
+    case WM_SETFOCUS:
+        if (g_dlUrlEdit) SetFocus(g_dlUrlEdit);
+        return 0;
+
+    case WM_TIMER:
+        if (wp == DL_TICK_ID)
+        {
+            unsigned long long d = g_dlDone;
+            DWORD now = GetTickCount();
+            DWORD dt = now - g_dlLastTick;
+            if (dt >= 400)
+            {
+                double sp = (double)(d - g_dlLastBytes) * 1000.0 / (double)dt;
+                g_dlSpeed = (sp > 0) ? sp : 0;
+                g_dlLastTick = now;
+                g_dlLastBytes = d;
+            }
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        return 0;
+
+    case DL_DONE_MSG:
+        KillTimer(hwnd, DL_TICK_ID);
+        g_dlSpeed = 0;
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+
+    case WM_MOUSEMOVE:
+    {
+        POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        int hit = -1;
+        RECT rs[6] = { DlRectPaste(), DlRectBrowse(), DlRectStart(), DlRectStop(), DlRectOpen(), DlRectClose() };
+        for (int i = 0; i < 6; ++i)
+            if (PtInRect(&rs[i], pt)) { hit = i + 1; break; }
+        if (hit != g_dlHover)
+        {
+            g_dlHover = hit;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        TRACKMOUSEEVENT tme{ sizeof(TRACKMOUSEEVENT), TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
+        SetCursor(LoadCursorW(nullptr, hit != -1 ? IDC_HAND : IDC_ARROW));
+        return 0;
+    }
+
+    case WM_MOUSELEAVE:
+        g_dlHover = -1;
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+
+    case WM_LBUTTONDOWN:
+    {
+        POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        if (HitRect(DlRectClose(), pt)) { DestroyWindow(hwnd); return 0; }
+
+        if (HitRect(DlRectPaste(), pt))
+        {
+            if (OpenClipboard(hwnd))
+            {
+                HANDLE h = GetClipboardData(CF_UNICODETEXT);
+                if (h)
+                {
+                    const wchar_t* p = (const wchar_t*)GlobalLock(h);
+                    if (p) { SetWindowTextW(g_dlUrlEdit, p); GlobalUnlock(h); }
+                }
+                CloseClipboard();
+            }
+            return 0;
+        }
+
+        if (HitRect(DlRectBrowse(), pt))
+        {
+            std::wstring dir;
+            if (ProPickFolder(Tr(L"下载的文件放到哪个文件夹"), dir))
+                SetWindowTextW(g_dlDirEdit, dir.c_str());
+            return 0;
+        }
+
+        if (HitRect(DlRectStart(), pt)) { DlStart(hwnd); return 0; }
+
+        if (HitRect(DlRectStop(), pt))
+        {
+            if (g_dlPhase == 1)
+            {
+                g_dlCancel = true;
+                DlSetMsg(Tr(L"正在停……"));
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;
+        }
+
+        if (HitRect(DlRectOpen(), pt))
+        {
+            std::wstring url, saveDir, name;
+            DlReadEdits(url, saveDir, name);
+            std::wstring target = g_dlOutPath.empty() ? saveDir : g_dlOutPath;
+            if (target.empty()) return 0;
+            std::wstring arg = L"/select,\"" + target + L"\"";
+            ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+            return 0;
+        }
+        return 0;
+    }
+
+    case WM_DESTROY:
+        g_dlCancel = true;
+        KillTimer(hwnd, DL_TICK_ID);
+        if (g_dlThread.joinable()) g_dlThread.detach();
+        g_dlWnd = nullptr;
+        g_dlUrlEdit = g_dlDirEdit = g_dlNameEdit = nullptr;
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static void ShowDownloader()
+{
+    if (g_dlWnd)
+    {
+        SetForegroundWindow(g_dlWnd);
+        return;
+    }
+
+    HINSTANCE hinst = GetModuleHandleW(nullptr);
+    static bool ready = false;
+    if (!ready)
+    {
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = DlProc;
+        wc.hInstance = hinst;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hbrBackground = g_brBg;
+        wc.lpszClassName = L"XiaoChenZipDownloader";
+        wc.hIcon = LoadIconW(hinst, MAKEINTRESOURCEW(1));
+        wc.hIconSm = wc.hIcon;
+        RegisterClassExW(&wc);
+        ready = true;
+    }
+
+    DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
+    RECT wr{ 0, 0, S(DL_W), S(DL_H) };
+    AdjustWindowRectEx(&wr, style, FALSE, 0);
+    int w = wr.right - wr.left, h = wr.bottom - wr.top;
+
+    RECT pr{};
+    if (g_proWnd) GetWindowRect(g_proWnd, &pr);
+    else GetWindowRect(g_hwnd, &pr);
+    int x = pr.left + ((pr.right - pr.left) - w) / 2;
+    int y = pr.top + ((pr.bottom - pr.top) - h) / 2;
+
+    HWND wnd = CreateWindowExW(0, L"XiaoChenZipDownloader", Tr(L"链接下载"), style,
+                               x, y, w, h, g_proWnd ? g_proWnd : g_hwnd, nullptr, hinst, nullptr);
+    if (!wnd) return;
+
+    BOOL dark = TRUE;
+    DwmSetWindowAttribute(wnd, 20, &dark, sizeof(dark));
+    g_dlWnd = wnd;
+    ShowWindow(wnd, SW_SHOW);
+    UpdateWindow(wnd);
+}
+
+// ================================================================ 账号与云同步
+//
+// 工具箱第 14 项。用 GitHub 账号登录（个人访问令牌，只在本机用 DPAPI 加密保存），
+// 读出头像和资料；「存东西」落在你账号下的私有 Gist 里：设置 + 保险库，换机器能取回。
+
+static const int ACC_W = 960;
+static const int ACC_H = 560;
+
+// g_accWnd 已在前置声明处定义
+static HWND g_accTokenEdit = nullptr;
+static bool g_accLogged = false;
+static bool g_accBusy = false;
+static std::atomic<bool> g_accCancel{ false };
+static std::thread g_accThread;
+static std::mutex g_accMtx;
+static std::wstring g_accStatus;
+static std::wstring g_accLogin, g_accName, g_accBio, g_accGistId;
+static long long g_accRepos = 0, g_accFans = 0;
+static std::wstring g_accAvatarPath;
+static bool g_accAvatarOk = false;
+static int  g_accHover = -1;
+
+#define ACC_DONE_MSG (WM_APP + 42)
+
+static void AccSetStatus(const std::wstring& s)
+{
+    std::lock_guard<std::mutex> lk(g_accMtx);
+    g_accStatus = s;
+    if (g_accWnd) InvalidateRect(g_accWnd, nullptr, FALSE);
+}
+
+static std::wstring AccGetStatus()
+{
+    std::lock_guard<std::mutex> lk(g_accMtx);
+    return g_accStatus;
+}
+
+static std::wstring AccDir()
+{
+    std::wstring f = SettingsFile();
+    size_t s = f.find_last_of(L'\\');
+    return (s == std::wstring::npos) ? L"." : f.substr(0, s);
+}
+
+static std::wstring AccFileTxt() { return AccDir() + L"\\account.txt"; }
+static std::wstring AccFileKey() { return AccDir() + L"\\account.key"; }
+
+// ---- JSON 里抓字段（够用就行的轻量实现）
+static std::wstring JsonStr(const std::string& j, const char* key)
+{
+    std::string pat = std::string("\"") + key + "\":";
+    size_t p = j.find(pat);
+    if (p == std::string::npos) return std::wstring();
+    p += pat.size();
+    while (p < j.size() && (j[p] == ' ' || j[p] == '\n' || j[p] == '\r' || j[p] == '\t')) ++p;
+    if (p >= j.size()) return std::wstring();
+    if (j[p] == 'n') return std::wstring();      // null
+    if (j[p] != '"') return std::wstring();
+
+    ++p;
+    std::string s;
+    while (p < j.size())
+    {
+        char c = j[p];
+        if (c == '\\' && p + 1 < j.size())
+        {
+            char n = j[p + 1];
+            if (n == 'n') s += '\n';
+            else if (n == 't') s += '\t';
+            else if (n == 'r') s += '\r';
+            else if (n == 'u' && p + 5 < j.size())
+            {
+                unsigned v = 0;
+                for (int k = 2; k <= 5; ++k)
+                {
+                    char h = j[p + k];
+                    v <<= 4;
+                    if (h >= '0' && h <= '9') v |= (h - '0');
+                    else if (h >= 'a' && h <= 'f') v |= (h - 'a' + 10);
+                    else if (h >= 'A' && h <= 'F') v |= (h - 'A' + 10);
+                }
+                wchar_t wc = (wchar_t)v;
+                std::wstring tmp(1, wc);
+                s += U8OfWide(tmp);
+                p += 6;
+                continue;
+            }
+            else s += n;
+            p += 2;
+            continue;
+        }
+        if (c == '"') break;
+        s += c;
+        ++p;
+    }
+    return WideOfUtf8(s);
+}
+
+static long long JsonNum(const std::string& j, const char* key)
+{
+    std::string pat = std::string("\"") + key + "\":";
+    size_t p = j.find(pat);
+    if (p == std::string::npos) return 0;
+    p += pat.size();
+    while (p < j.size() && (j[p] == ' ' || j[p] == '\n' || j[p] == '\r' || j[p] == '\t')) ++p;
+    long long v = 0;
+    bool neg = false;
+    if (p < j.size() && j[p] == '-') { neg = true; ++p; }
+    while (p < j.size() && j[p] >= '0' && j[p] <= '9')
+    {
+        v = v * 10 + (j[p] - '0');
+        ++p;
+    }
+    return neg ? -v : v;
+}
+
+static std::string JsonEsc(const std::string& s)
+{
+    std::string o;
+    for (char c : s)
+    {
+        switch (c)
+        {
+        case '"':  o += "\\\""; break;
+        case '\\': o += "\\\\"; break;
+        case '\n': o += "\\n";  break;
+        case '\r': o += "\\r";  break;
+        case '\t': o += "\\t";  break;
+        default:
+            if ((unsigned char)c < 0x20) o += ' ';
+            else o += c;
+        }
+    }
+    return o;
+}
+
+// ---- 调 api.github.com
+static bool GhApi(const wchar_t* method, const std::wstring& path, const std::string& body,
+                  const std::wstring& token, int& code, std::string& resp, std::wstring& err)
+{
+    code = 0;
+    resp.clear();
+
+    std::wstring ua = FmtS(L"XiaoChen-Zip/%s", { std::wstring(kAppVer) });
+    HINTERNET ses = WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!ses) { err = Tr(L"初始化网络失败"); return false; }
+    WinHttpSetTimeouts(ses, 10000, 10000, 20000, 30000);
+
+    HINTERNET con = WinHttpConnect(ses, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
+    if (!con) { WinHttpCloseHandle(ses); err = Tr(L"连不上 GitHub（网络问题或代理）"); return false; }
+
+    HINTERNET req = WinHttpOpenRequest(con, method, path.c_str(), nullptr, WINHTTP_NO_REFERER,
+                                       WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+    if (!req)
+    {
+        WinHttpCloseHandle(con); WinHttpCloseHandle(ses);
+        err = Tr(L"建不起请求");
+        return false;
+    }
+
+    std::wstring hdr = L"User-Agent: XiaoChen-Zip\r\nAccept: application/vnd.github+json\r\n";
+    if (!token.empty()) hdr += L"Authorization: token " + token + L"\r\n";
+    if (!body.empty()) hdr += L"Content-Type: application/json\r\n";
+    WinHttpAddRequestHeaders(req, hdr.c_str(), (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD);
+
+    bool ok = false;
+    if (WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
+                           body.empty() ? WINHTTP_NO_REQUEST_DATA : (LPVOID)body.data(),
+                           (DWORD)body.size(), (DWORD)body.size(), 0)
+        && WinHttpReceiveResponse(req, nullptr))
+    {
+        DWORD n = sizeof(code);
+        WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                            WINHTTP_HEADER_NAME_BY_INDEX, &code, &n, WINHTTP_NO_HEADER_INDEX);
+        for (;;)
+        {
+            DWORD got = 0;
+            if (!WinHttpQueryDataAvailable(req, &got) || got == 0) break;
+            std::string buf(got, '\0');
+            DWORD read = 0;
+            if (!WinHttpReadData(req, &buf[0], got, &read) || read == 0) break;
+            resp.append(buf.data(), read);
+            if (resp.size() > 8u * 1024 * 1024) break;
+        }
+        ok = true;
+    }
+    else
+    {
+        err = Tr(L"请求没发出去，检查网络");
+    }
+
+    WinHttpCloseHandle(req);
+    WinHttpCloseHandle(con);
+    WinHttpCloseHandle(ses);
+    return ok;
+}
+
+// ---- 账号文件
+static void AccSaveMeta()
+{
+    std::wstring t = L"login=" + g_accLogin + L"\nname=" + g_accName + L"\ngist=" + g_accGistId + L"\n";
+    std::ofstream f(AccFileTxt(), std::ios::binary | std::ios::trunc);
+    std::string u8 = U8OfWide(t);
+    f.write(u8.data(), u8.size());
+}
+
+static void AccLoadMeta()
+{
+    std::ifstream f(AccFileTxt(), std::ios::binary);
+    if (!f) return;
+    std::string all((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    auto pick = [&](const char* k) -> std::wstring {
+        std::string pat = std::string(k) + "=";
+        size_t p = all.find(pat);
+        if (p == std::string::npos) return std::wstring();
+        p += pat.size();
+        size_t e = all.find('\n', p);
+        return WideOfUtf8(all.substr(p, (e == std::string::npos ? all.size() : e) - p));
+    };
+    g_accLogin = pick("login");
+    g_accName = pick("name");
+    g_accGistId = pick("gist");
+    g_accLogged = !g_accLogin.empty();
+}
+
+static std::wstring AccLoadToken()
+{
+    std::ifstream f(AccFileKey(), std::ios::binary);
+    if (!f) return std::wstring();
+    std::string blob((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    std::string plain;
+    if (!UnprotectBlob(blob, plain)) return std::wstring();
+    return WideOfUtf8(plain);
+}
+
+static bool AccStoreToken(const std::wstring& token)
+{
+    std::string enc;
+    if (!ProtectBlob(U8OfWide(token), enc)) return false;
+    std::ofstream f(AccFileKey(), std::ios::binary | std::ios::trunc);
+    f.write(enc.data(), enc.size());
+    return true;
+}
+
+// ---- 登录 / 备份 / 恢复（都在后台线程）
+static void AccDoLogin(std::wstring token)
+{
+    int code = 0;
+    std::string resp;
+    std::wstring err;
+
+    if (token.empty())
+    {
+        AccSetStatus(Tr(L"先粘一个令牌。"));
+        if (g_accWnd) PostMessageW(g_accWnd, ACC_DONE_MSG, 0, 0);
+        return;
+    }
+
+    AccSetStatus(Tr(L"正在核对令牌……"));
+    if (!GhApi(L"GET", L"/user", "", token, code, resp, err))
+    {
+        AccSetStatus(err);
+        if (g_accWnd) PostMessageW(g_accWnd, ACC_DONE_MSG, 0, 0);
+        return;
+    }
+    if (code != 200)
+    {
+        AccSetStatus(FmtS(Tr(L"令牌不对（GitHub 返回 %s）。请确认复制完整、没过期"),
+                          { std::to_wstring(code) }));
+        if (g_accWnd) PostMessageW(g_accWnd, ACC_DONE_MSG, 0, 0);
+        return;
+    }
+
+    std::wstring login = JsonStr(resp, "login");
+    std::wstring name = JsonStr(resp, "name");
+    std::wstring avatar = JsonStr(resp, "avatar_url");
+    std::wstring bio = JsonStr(resp, "bio");
+    long long repos = JsonNum(resp, "public_repos");
+    long long fans = JsonNum(resp, "followers");
+
+    AccSetStatus(Tr(L"资料拿到了，正在取头像……"));
+    std::wstring avFile = AccDir() + L"\\avatar.png";
+    std::wstring ctype, derr;
+    bool avOk = false;
+    if (!avatar.empty())
+    {
+        avOk = HttpFetchFile(avatar, fs::path(avFile), ctype, derr);
+        if (avOk && !fs::exists(avFile))
+            avOk = false;
+    }
+
+    g_accLogin = login;
+    g_accName = name.empty() ? login : name;
+    g_accBio = bio;
+    g_accRepos = repos;
+    g_accFans = fans;
+    g_accAvatarPath = avFile;
+    g_accAvatarOk = avOk;
+    g_accLogged = !login.empty();
+
+    AccStoreToken(token);
+    AccSaveMeta();
+
+    AccSetStatus(FmtS(Tr(L"登录成功：@%s。点「备份到云端」把设置和保险库存到你账号里"),
+                      { g_accLogin }));
+    if (g_accWnd) PostMessageW(g_accWnd, ACC_DONE_MSG, 0, 0);
+}
+
+static bool ReadAllBytes(const std::wstring& file, std::string& out)
+{
+    std::ifstream f(file, std::ios::binary);
+    if (!f) return false;
+    out.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    return true;
+}
+
+static void AccDoBackup(std::wstring token)
+{
+    if (token.empty()) { AccSetStatus(Tr(L"先登录。")); if (g_accWnd) PostMessageW(g_accWnd, ACC_DONE_MSG, 0, 0); return; }
+
+    AccSetStatus(Tr(L"正在打包本机配置……"));
+    std::string settings, pro, vault;
+    ReadAllBytes(SettingsFile(), settings);
+    ReadAllBytes(AccDir() + L"\\pro.ini", pro);
+    ReadAllBytes(AccDir() + L"\\vault.dat", vault);
+
+    std::string payload = "# XiaoChen Zip backup v1\n";
+    payload += "settings=" + B64Enc(settings) + "\n";
+    payload += "pro=" + B64Enc(pro) + "\n";
+    payload += "vault=" + B64Enc(vault) + "\n";
+
+    std::string body = "{\"description\":\"XiaoChen Zip backup\",\"public\":false,\"files\":{\"xiaochenzip-backup.txt\":{\"content\":\""
+                     + JsonEsc(payload) + "\"}}}";
+
+    int code = 0;
+    std::string resp;
+    std::wstring err;
+    bool ok;
+    if (g_accGistId.empty())
+    {
+        AccSetStatus(Tr(L"正在云端新建备份……"));
+        ok = GhApi(L"POST", L"/gists", body, token, code, resp, err);
+        if (ok && (code == 200 || code == 201))
+        {
+            std::wstring id = JsonStr(resp, "id");
+            if (!id.empty()) { g_accGistId = id; AccSaveMeta(); }
+        }
+    }
+    else
+    {
+        AccSetStatus(Tr(L"正在更新云端备份……"));
+        ok = GhApi(L"PATCH", L"/gists/" + g_accGistId, body, token, code, resp, err);
+    }
+
+    if (!ok)
+        AccSetStatus(err);
+    else if (code == 200 || code == 201)
+        AccSetStatus(FmtS(Tr(L"已存到你的私有 Gist（%s）。换电脑登录同一账号，点「从云端恢复」就能取回"),
+                          { g_accGistId.empty() ? Tr(L"刚建好") : g_accGistId }));
+    else if (code == 403 || code == 404)
+        AccSetStatus(FmtS(Tr(L"这个令牌没有 gist 权限（GitHub 返回 %s）。重新生成时勾上 gist 再试"),
+                          { std::to_wstring(code) }));
+    else
+        AccSetStatus(FmtS(Tr(L"备份失败，GitHub 返回 %s"), { std::to_wstring(code) }));
+
+    if (g_accWnd) PostMessageW(g_accWnd, ACC_DONE_MSG, 0, 0);
+}
+
+static void AccDoRestore(std::wstring token)
+{
+    if (token.empty() || g_accGistId.empty())
+    {
+        AccSetStatus(Tr(L"先登录；本机没记着云端备份的编号时，先「备份到云端」建一份。"));
+        if (g_accWnd) PostMessageW(g_accWnd, ACC_DONE_MSG, 0, 0);
+        return;
+    }
+
+    AccSetStatus(Tr(L"正在从云端取备份……"));
+    int code = 0;
+    std::string resp;
+    std::wstring err;
+    if (!GhApi(L"GET", L"/gists/" + g_accGistId, "", token, code, resp, err))
+    {
+        AccSetStatus(err);
+        if (g_accWnd) PostMessageW(g_accWnd, ACC_DONE_MSG, 0, 0);
+        return;
+    }
+    if (code != 200)
+    {
+        AccSetStatus(FmtS(Tr(L"取不回来，GitHub 返回 %s"), { std::to_wstring(code) }));
+        if (g_accWnd) PostMessageW(g_accWnd, ACC_DONE_MSG, 0, 0);
+        return;
+    }
+
+    std::string content = U8OfWide(JsonStr(resp, "content"));
+    if (content.empty())
+    {
+        AccSetStatus(Tr(L"云端那份里没有可恢复的内容。"));
+        if (g_accWnd) PostMessageW(g_accWnd, ACC_DONE_MSG, 0, 0);
+        return;
+    }
+
+    auto pickLine = [&](const char* k) -> std::string {
+        std::string pat = std::string(k) + "=";
+        size_t p = content.find(pat);
+        if (p == std::string::npos) return std::string();
+        p += pat.size();
+        size_t e = content.find('\n', p);
+        return content.substr(p, (e == std::string::npos ? content.size() : e) - p);
+    };
+
+    std::string s1 = B64Dec(pickLine("settings"));
+    std::string s2 = B64Dec(pickLine("pro"));
+    std::string s3 = B64Dec(pickLine("vault"));
+
+    int wrote = 0;
+    auto wr = [&](const std::wstring& f, const std::string& d) {
+        if (d.empty()) return;
+        std::ofstream o(f, std::ios::binary | std::ios::trunc);
+        o.write(d.data(), d.size());
+        ++wrote;
+    };
+    wr(SettingsFile(), s1);
+    wr(AccDir() + L"\\pro.ini", s2);
+    wr(AccDir() + L"\\vault.dat", s3);
+
+    AccSetStatus(FmtS(Tr(L"恢复完成，写回 %s 个文件。设置类的改动重新打开程序就生效"),
+                      { std::to_wstring(wrote) }));
+    if (g_accWnd) PostMessageW(g_accWnd, ACC_DONE_MSG, 0, 0);
+}
+
+// ---- 账号窗口
+static RECT AccRectGen()    { return RECT{ S(44), S(128), S(248), S(166) }; }
+static RECT AccRectLogin()  { return RECT{ S(44), S(240), S(212), S(282) }; }
+static RECT AccRectBackup() { return RECT{ S(44), S(430), S(216), S(472) }; }
+static RECT AccRectRestore(){ return RECT{ S(228), S(430), S(404), S(472) }; }
+static RECT AccRectOut()    { return RECT{ S(416), S(430), S(544), S(472) }; }
+static RECT AccRectClose()  { return RECT{ S(ACC_W - 104), S(22), S(ACC_W - 44), S(52) }; }
+static RECT AccRectToken()  { return RECT{ S(44), S(186), S(ACC_W - 44), S(222) }; }
+
+static void PaintAcc(HWND hwnd)
+{
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(hwnd, &ps);
+
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    HBRUSH bg = CreateSolidBrush(C_BG);
+    FillRect(dc, &rc, bg);
+    DeleteObject(bg);
+
+    DrawTextIn(dc, Tr(L"账号与云同步"), RECT{ S(44), S(22), S(ACC_W - 200), S(56) },
+               g_fTitle, C_TEXT, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    DrawTextIn(dc, Tr(L"登录只为了读资料和存备份 · 令牌加密存在本机，不上传给第三方"),
+               RECT{ S(44), S(58), S(ACC_W - 120), S(82) },
+               g_fSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+    RECT rclose = AccRectClose();
+    DrawTextIn(dc, Tr(L"关闭"), rclose, g_fBtn,
+               g_accHover == 9 ? C_ACCENT : C_SUB, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+    if (!g_accLogged)
+    {
+        DrawTextIn(dc, Tr(L"还没登录。点左边按钮去 GitHub 生成一个令牌（勾 gist），粘到下面这行，再点「登录」。"),
+                   RECT{ S(44), S(96), S(ACC_W - 44), S(120) }, g_fStatus, C_SUB,
+                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+        RECT gen = AccRectGen(), login = AccRectLogin();
+        FillRound(dc, gen, S(9), g_accHover == 1 ? C_HOVER : C_PANEL2);
+        StrokeRound(dc, gen, S(9), C_BORDER, 1);
+        DrawTextIn(dc, Tr(L"去 GitHub 生成令牌"), gen, g_fBtn, C_TEXT,
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        FillRound(dc, login, S(9), g_accBusy ? C_DISABLED
+                                             : (g_accHover == 2 ? C_ACCENT_HI : C_ACCENT));
+        DrawTextIn(dc, g_accBusy ? Tr(L"登录中……") : Tr(L"登录"), login, g_fBtn, RGB(255, 255, 255),
+                   DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+        DrawTextIn(dc, Tr(L"提示：令牌只需要 gist 一个权限，别的都别勾。它相当于一把钥匙，别发给别人。"),
+                   RECT{ S(44), S(300), S(ACC_W - 44), S(360) }, g_fStatus, C_SUB,
+                   DT_LEFT | DT_WORDBREAK | DT_TOP);
+    }
+    else
+    {
+        // 头像
+        RECT av{ S(44), S(100), S(140), S(196) };
+        bool drew = false;
+        if (g_accAvatarOk && !g_accAvatarPath.empty())
+        {
+            Gdiplus::Bitmap bmp(g_accAvatarPath.c_str());
+            if (bmp.GetLastStatus() == Gdiplus::Ok)
+            {
+                Gdiplus::Graphics g(dc);
+                g.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);
+                Gdiplus::GraphicsPath path;
+                INT ax = (INT)av.left, ay = (INT)av.top;
+                INT aw = (INT)(av.right - av.left), ah = (INT)(av.bottom - av.top);
+                path.AddEllipse(ax, ay, aw, ah);
+                g.SetClip(&path);
+                g.DrawImage(&bmp, ax, ay, aw, ah);
+                g.ResetClip();
+                drew = true;
+            }
+        }
+        if (!drew)
+        {
+            FillRound(dc, av, S(48), C_PANEL2);
+            std::wstring ini = g_accName.empty() ? L"X" : g_accName.substr(0, 1);
+            DrawTextIn(dc, ini, av, g_fTitle, C_SUB, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+        }
+
+        DrawTextIn(dc, g_accName, RECT{ S(156), S(100), S(ACC_W - 44), S(132) },
+                   g_fCard, C_TEXT, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+        DrawTextIn(dc, L"@" + g_accLogin, RECT{ S(156), S(132), S(ACC_W - 44), S(156) },
+                   g_fBtn, C_ACCENT_HI, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+        std::wstring stat = FmtS(Tr(L"%s 个公开仓库 · %s 位关注者"),
+                                 { std::to_wstring(g_accRepos), std::to_wstring(g_accFans) });
+        DrawTextIn(dc, stat, RECT{ S(156), S(158), S(ACC_W - 44), S(182) },
+                   g_fStatus, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+        if (!g_accBio.empty())
+            DrawTextIn(dc, g_accBio, RECT{ S(156), S(186), S(ACC_W - 44), S(230) },
+                       g_fStatus, C_SUB, DT_LEFT | DT_WORDBREAK | DT_TOP);
+
+        std::wstring cloud = g_accGistId.empty()
+            ? Tr(L"云端还没有备份")
+            : FmtS(Tr(L"云端备份编号：%s"), { g_accGistId });
+        DrawTextIn(dc, cloud, RECT{ S(44), S(248), S(ACC_W - 44), S(300) },
+                   g_fStatus, C_SUB, DT_LEFT | DT_WORDBREAK | DT_TOP);
+
+        DrawTextIn(dc, Tr(L"备份的内容：设置、工具箱偏好、密码保险库。都是先加密再上传。"),
+                   RECT{ S(44), S(392), S(ACC_W - 44), S(420) }, g_fStatus, C_SUB,
+                   DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+
+        struct { RECT r; int id; const wchar_t* t; bool primary; } btns[] = {
+            { AccRectBackup(), 3, L"备份到云端", true },
+            { AccRectRestore(), 4, L"从云端恢复", false },
+            { AccRectOut(), 5, L"退出登录", false },
+        };
+        for (auto& b : btns)
+        {
+            bool hot = (g_accHover == b.id);
+            if (b.primary)
+                FillRound(dc, b.r, S(9), g_accBusy ? C_DISABLED : (hot ? C_ACCENT_HI : C_ACCENT));
+            else
+            {
+                FillRound(dc, b.r, S(9), hot ? C_HOVER : C_PANEL2);
+                StrokeRound(dc, b.r, S(9), C_BORDER, 1);
+            }
+            COLORREF tc = b.primary ? RGB(255, 255, 255) : C_TEXT;
+            DrawTextIn(dc, Tr(b.t), b.r, g_fBtn, tc, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+        }
+    }
+
+    DrawTextIn(dc, AccGetStatus(), RECT{ S(44), S(486), S(ACC_W - 44), S(544) },
+               g_fStatus, C_SUB, DT_LEFT | DT_WORDBREAK | DT_TOP);
+
+    EndPaint(hwnd, &ps);
+}
+
+static LRESULT CALLBACK AccProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg)
+    {
+    case WM_CREATE:
+    {
+        HINSTANCE hinst = GetModuleHandleW(nullptr);
+        RECT tr = AccRectToken();
+        g_accTokenEdit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | ES_PASSWORD,
+                                         tr.left, tr.top, tr.right - tr.left, tr.bottom - tr.top,
+                                         hwnd, (HMENU)201, hinst, nullptr);
+        SendMessageW(g_accTokenEdit, WM_SETFONT, (WPARAM)g_fBtn, TRUE);
+        if (g_accLogged) ShowWindow(g_accTokenEdit, SW_HIDE);
+
+        AccLoadMeta();
+        if (g_accLogged)
+        {
+            g_accAvatarPath = AccDir() + L"\\avatar.png";
+            g_accAvatarOk = fs::exists(g_accAvatarPath);
+            AccSetStatus(FmtS(Tr(L"这台机器上已登录 @%s（令牌在本地加密保存，不用再输）"), { g_accLogin }));
+        }
+        else
+        {
+            AccSetStatus(Tr(L"默认仅你可见：备份是私有 Gist，别人拿不到。"));
+        }
+        return 0;
+    }
+
+    case WM_PAINT:
+        PaintAcc(hwnd);
+        return 0;
+
+    case WM_ERASEBKGND:
+        return 1;
+
+    case WM_CTLCOLOREDIT:
+        SetTextColor((HDC)wp, C_TEXT);
+        SetBkColor((HDC)wp, C_PANEL2);
+        return (LRESULT)g_brPanel2;
+
+    case ACC_DONE_MSG:
+        g_accBusy = false;
+        if (g_accTokenEdit) { SetWindowTextW(g_accTokenEdit, L""); }
+        if (g_accLogged) ShowWindow(g_accTokenEdit, SW_HIDE);
+        else ShowWindow(g_accTokenEdit, SW_SHOW);
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+
+    case WM_MOUSEMOVE:
+    {
+        POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        int hit = -1;
+        if (HitRect(AccRectClose(), pt)) hit = 9;
+        else if (!g_accLogged && HitRect(AccRectGen(), pt)) hit = 1;
+        else if (!g_accLogged && HitRect(AccRectLogin(), pt)) hit = 2;
+        else if (g_accLogged && HitRect(AccRectBackup(), pt)) hit = 3;
+        else if (g_accLogged && HitRect(AccRectRestore(), pt)) hit = 4;
+        else if (g_accLogged && HitRect(AccRectOut(), pt)) hit = 5;
+
+        if (hit != g_accHover)
+        {
+            g_accHover = hit;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        TRACKMOUSEEVENT tme{ sizeof(TRACKMOUSEEVENT), TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
+        SetCursor(LoadCursorW(nullptr, hit != -1 ? IDC_HAND : IDC_ARROW));
+        return 0;
+    }
+
+    case WM_MOUSELEAVE:
+        g_accHover = -1;
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+
+    case WM_LBUTTONDOWN:
+    {
+        POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+
+        if (HitRect(AccRectClose(), pt)) { DestroyWindow(hwnd); return 0; }
+
+        if (!g_accLogged && HitRect(AccRectGen(), pt))
+        {
+            ShellExecuteW(nullptr, L"open",
+                          L"https://github.com/settings/tokens/new?scopes=gist&description=XiaoChen%20Zip",
+                          nullptr, nullptr, SW_SHOWNORMAL);
+            return 0;
+        }
+
+        if (!g_accLogged && HitRect(AccRectLogin(), pt))
+        {
+            wchar_t buf[1024] = {};
+            GetWindowTextW(g_accTokenEdit, buf, 1024);
+            std::wstring token = buf;
+            while (!token.empty() && (token.back() == L' ' || token.back() == L'\r' || token.back() == L'\n'))
+                token.pop_back();
+            while (!token.empty() && (token.front() == L' ' || token.front() == L'\r'))
+                token.erase(token.begin());
+            if (token.empty()) { AccSetStatus(Tr(L"令牌是空的。")); return 0; }
+
+            if (g_accBusy) return 0;
+            g_accBusy = true;
+            AccSetStatus(Tr(L"正在核对……"));
+            if (g_accThread.joinable()) g_accThread.join();
+            g_accThread = std::thread(AccDoLogin, token);
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+
+        if (g_accLogged && HitRect(AccRectBackup(), pt))
+        {
+            if (g_accBusy) return 0;
+            std::wstring token = AccLoadToken();
+            g_accBusy = true;
+            AccSetStatus(Tr(L"准备上传……"));
+            if (g_accThread.joinable()) g_accThread.join();
+            g_accThread = std::thread(AccDoBackup, token);
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+
+        if (g_accLogged && HitRect(AccRectRestore(), pt))
+        {
+            if (g_accBusy) return 0;
+            std::wstring token = AccLoadToken();
+            g_accBusy = true;
+            AccSetStatus(Tr(L"准备下载云端那份……"));
+            if (g_accThread.joinable()) g_accThread.join();
+            g_accThread = std::thread(AccDoRestore, token);
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+
+        if (g_accLogged && HitRect(AccRectOut(), pt))
+        {
+            fs::remove(fs::path(AccFileTxt()));
+            fs::remove(fs::path(AccFileKey()));
+            g_accLogged = false;
+            g_accLogin.clear();
+            g_accName.clear();
+            g_accGistId.clear();
+            g_accAvatarOk = false;
+            SetWindowTextW(g_accTokenEdit, L"");
+            ShowWindow(g_accTokenEdit, SW_SHOW);
+            AccSetStatus(Tr(L"已退出登录，本机保存的令牌也删了。"));
+            return 0;
+        }
+        return 0;
+    }
+
+    case WM_DESTROY:
+        g_accWnd = nullptr;
+        g_accTokenEdit = nullptr;
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static void ShowAccount()
+{
+    if (g_accWnd)
+    {
+        SetForegroundWindow(g_accWnd);
+        return;
+    }
+
+    HINSTANCE hinst = GetModuleHandleW(nullptr);
+    static bool ready = false;
+    if (!ready)
+    {
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = AccProc;
+        wc.hInstance = hinst;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hbrBackground = g_brBg;
+        wc.lpszClassName = L"XiaoChenZipAccount";
+        wc.hIcon = LoadIconW(hinst, MAKEINTRESOURCEW(1));
+        wc.hIconSm = wc.hIcon;
+        RegisterClassExW(&wc);
+        ready = true;
+    }
+
+    DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
+    RECT wr{ 0, 0, S(ACC_W), S(ACC_H) };
+    AdjustWindowRectEx(&wr, style, FALSE, 0);
+    int w = wr.right - wr.left, h = wr.bottom - wr.top;
+
+    RECT pr{};
+    if (g_proWnd) GetWindowRect(g_proWnd, &pr);
+    else GetWindowRect(g_hwnd, &pr);
+    int x = pr.left + ((pr.right - pr.left) - w) / 2;
+    int y = pr.top + ((pr.bottom - pr.top) - h) / 2;
+
+    HWND wnd = CreateWindowExW(0, L"XiaoChenZipAccount", Tr(L"账号与云同步"), style,
+                               x, y, w, h, g_proWnd ? g_proWnd : g_hwnd, nullptr, hinst, nullptr);
+    if (!wnd) return;
+
+    BOOL dark = TRUE;
+    DwmSetWindowAttribute(wnd, 20, &dark, sizeof(dark));
+    g_accWnd = wnd;
+    ShowWindow(wnd, SW_SHOW);
+    UpdateWindow(wnd);
+}
+
 // ---- 工具箱窗口本体
 static void ProBuildZones()
 {
@@ -8869,7 +10480,7 @@ static void PaintPro(HWND hwnd)
     DrawTextIn(dc, Tr(L"高级工具箱"), rt, g_fTitle, C_TEXT, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
 
     RECT rs{ S(44), S(58), S(PRO_W - 140), S(82) };
-    DrawTextIn(dc, Tr(L"12 项专业能力 · 全部在本机完成，不联网、不上传文件"),
+    DrawTextIn(dc, Tr(L"14 项能力 · 前 12 项只在本机算，后 2 项要联网（下载 · 账号同步）"),
                rs, g_fSub, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
 
     RECT rclose = ProCloseRect();
@@ -9013,6 +10624,8 @@ static void PaintPro(HWND hwnd)
     FillRound(dc, exec, S(9), execHot ? C_ACCENT_HI : C_ACCENT);
     wstring label = (g_proSel == 11) ? Tr(L"查看说明") : Tr(L"开始");
     if (g_proSel == 10) label = Tr(L"立即备份一次");
+    if (g_proSel == 12) label = Tr(L"打开下载器");
+    if (g_proSel == 13) label = Tr(L"打开账号");
     DrawTextIn(dc, label, exec, g_fBtn, RGB(255, 255, 255),
                DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
@@ -9168,6 +10781,8 @@ static LRESULT CALLBACK ProProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
         if (hit == 2000)
         {
+            if (g_proSel == 12) { ShowDownloader(); return 0; }
+            if (g_proSel == 13) { ShowAccount(); return 0; }
             if (g_proSel == 11)
             {
                 g_proStatus = Tr(L"点「添加 / 修改」写入，点「删除」移除。条目按包文件名匹配，打开加密包时自动填入。");

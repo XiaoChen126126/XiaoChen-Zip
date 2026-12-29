@@ -8,7 +8,7 @@
 
 #define AppName "XiaoChen Zip"
 #define AppVersion "2.6"
-#define AppPublisher "XiaoChen"
+#define AppPublisher "xiaochenky.com"
 #define AppExeName "XiaoChen Zip.exe"
 ; 卸载走程序自己的 -uninstall，不再生成 4 MB 的 unins000.exe
 #define UninstKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\{{DC745778-082C-4E80-9E52-91E668519490}_is1"

@@ -12,7 +12,7 @@ param(
     [string]$MsBuild  = "F:\Visual Studio 应用\MSBuild\Current\Bin\amd64\MSBuild.exe",
     [string]$Signtool = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe",
     [string]$Iscc     = "C:\Users\xiaoc\AppData\Local\Programs\Inno Setup 6\ISCC.exe",
-    [string]$CertSha1 = "29CA53BEE00D0F6F49ABAAACF30D64752BF153E9",
+    [string]$CertSha1 = "DF46C8EC7F16005FB665748C10CE70EA0BAE5B6F",
     [string]$OutDir   = "C:\Users\xiaoc\DoubaoWork\chats\2026-12-09\new-chat",
     [string]$Version  = "2.3",
     [switch]$SkipUninst,

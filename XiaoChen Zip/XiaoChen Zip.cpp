@@ -5289,6 +5289,25 @@ static vector<Hotzone> g_proHot;
 static wstring g_proStatus;
 static wstring g_shotPath;
 static bool    ShotWindow(HWND h, const wstring& file);
+
+// ---- 托盘与后台运行（v2.6）：关窗口不退出，任务在后台接着跑；失败提示等系统空闲再弹
+static const UINT WM_TRAYMSG = WM_APP + 30;
+static NOTIFYICONDATAW g_nid{};
+static bool    g_trayAdded = false;
+static HWND    g_trayOwner = nullptr;
+static bool    g_quitting = false;
+static wstring g_noticeTitle, g_noticeBody;
+static bool    g_noticePending = false;
+
+static void TrayAdd(HWND owner, const wchar_t* tip);
+static void TrayRemove();
+static void TrayBalloon(const wchar_t* title, const wchar_t* body, DWORD flags);
+static void HideToBackground(HWND wnd, bool busy);
+static void RestoreFromTray();
+static bool SystemIdleEnough();
+static void QueueNotice(const wstring& title, const wstring& body);
+static void PumpNotice();
+static void QuitApp(HWND wnd);
 static vector<wstring> g_items;   // 待处理的项目（多选：可以同时放文件和文件夹）
 static bool    g_busy = false;
 static int     g_hover = HID_NONE;
@@ -6102,6 +6121,15 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         g_hasResult = (wp == 1);
         g_progress = 100;
         SetStatus(g_hasResult ? Tr(L"完成，点「打开位置」就能找到结果") : Tr(L"出错了，详情见下方日志"));
+        // 窗口已经缩到托盘时：成功轻轻提示一句，失败等他空下来再弹
+        if (!IsWindowVisible(hwnd))
+        {
+            if (g_hasResult)
+                TrayBalloon(L"XiaoChen Zip", Tr(L"后台任务做完了，双击托盘图标回来看结果。"), NIIF_INFO);
+            else
+                QueueNotice(L"XiaoChen Zip",
+                            Tr(L"刚才那个任务没能做完，点开日志能看到卡在哪一步。"));
+        }
         return 0;
 
     case WM_TIMER:
@@ -6110,6 +6138,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             g_progress = (g_progress + 6) % 100;
             InvalidateRect(hwnd, nullptr, FALSE);
         }
+        if (wp == 3) PumpNotice();
         // 开发自检：打开工具箱 → 拍主窗 → 换一项再拍工具箱 → 退出
         if (wp == 9 && !g_shotPath.empty())
         {
@@ -6136,8 +6165,41 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         }
         return 0;
 
+    case WM_TRAYMSG:
+        if (lp == WM_LBUTTONDBLCLK || lp == WM_LBUTTONUP || lp == WM_LBUTTONDOWN)
+        {
+            RestoreFromTray();
+            return 0;
+        }
+        if (lp == WM_RBUTTONUP)
+        {
+            POINT pt;
+            GetCursorPos(&pt);
+            HMENU m = CreatePopupMenu();
+            AppendMenuW(m, MF_STRING, 1, Tr(L"打开主界面"));
+            AppendMenuW(m, MF_STRING, 2, Tr(L"退出程序"));
+            SetForegroundWindow(hwnd);
+            int cmd = (int)TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                                          pt.x, pt.y, 0, hwnd, nullptr);
+            DestroyMenu(m);
+            if (cmd == 1) RestoreFromTray();
+            else if (cmd == 2) QuitApp(hwnd);
+            return 0;
+        }
+        return 0;
+
+    case WM_CLOSE:
+        // 关窗口不退出：缩到托盘，任务接着跑（要退出走托盘右键）
+        if (!g_quitting)
+        {
+            HideToBackground(hwnd, g_busy);
+            return 0;
+        }
+        break;
+
     case WM_DESTROY:
         DragAcceptFiles(hwnd, FALSE);
+        TrayRemove();
         PostQuitMessage(0);
         return 0;
     }
@@ -6192,7 +6254,7 @@ static const int SET_W = 620;
 static const int SET_H = 1006;
 
 // ---------------------------------------------------------------- 检查更新
-static const wchar_t* kAppVer    = L"2.5";
+static const wchar_t* kAppVer    = L"2.6";
 static const wchar_t* kReleaseUrl = L"https://github.com/XiaoChen126126/XiaoChen-Zip/releases";
 
 // "v1.9.2" / "1.9" → 数字串，方便逐段比大小
@@ -7429,6 +7491,7 @@ static LRESULT CALLBACK SfxProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             KillTimer(hwnd, 2);
             DestroyWindow(hwnd);
         }
+        else if (wp == 3) PumpNotice();
         return 0;
 
     case WM_APP_DONE:
@@ -7439,18 +7502,58 @@ static LRESULT CALLBACK SfxProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
         if (g_sfxState == 2)
             SetTimer(hwnd, 2, 1200, nullptr);   // 让「解压完成」露一下脸再关
-        else if (!g_sfxLog.empty())
+        else if (IsWindowVisible(hwnd) && !g_sfxLog.empty())
             MessageBoxW(hwnd, g_sfxLog.c_str(), L"XiaoChen Zip", MB_ICONWARNING | MB_OK);
+        else
+        {
+            // 已经缩到后台：成功轻轻提示，失败等他闲下来再弹
+            if (g_sfxState == 2)
+                TrayBalloon(L"XiaoChen Zip", Tr(L"后台解压完成，双击托盘图标回来看看。"), NIIF_INFO);
+            else
+                QueueNotice(L"XiaoChen Zip",
+                            g_sfxLog.empty() ? Tr(L"这个自解压包没能解开。") : g_sfxLog);
+        }
         return 0;
     }
 
+    case WM_TRAYMSG:
+        if (lp == WM_LBUTTONDBLCLK || lp == WM_LBUTTONUP || lp == WM_LBUTTONDOWN)
+        {
+            RestoreFromTray();
+            return 0;
+        }
+        if (lp == WM_RBUTTONUP)
+        {
+            POINT pt;
+            GetCursorPos(&pt);
+            HMENU m = CreatePopupMenu();
+            AppendMenuW(m, MF_STRING, 1, Tr(L"打开主界面"));
+            AppendMenuW(m, MF_STRING, 2, Tr(L"退出程序"));
+            SetForegroundWindow(hwnd);
+            int cmd = (int)TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                                          pt.x, pt.y, 0, hwnd, nullptr);
+            DestroyMenu(m);
+            if (cmd == 1) RestoreFromTray();
+            else if (cmd == 2) QuitApp(hwnd);
+            return 0;
+        }
+        return 0;
+
     case WM_CLOSE:
+        // 解压进行中关窗口：转后台接着解，别白费
+        if (!g_quitting && g_sfxState == 1)
+        {
+            HideToBackground(hwnd, true);
+            return 0;
+        }
         DestroyWindow(hwnd);
         return 0;
 
     case WM_DESTROY:
         KillTimer(hwnd, 1);
         KillTimer(hwnd, 2);
+        KillTimer(hwnd, 3);
+        TrayRemove();
         g_sfxWnd = nullptr;
         g_sfxEdit = nullptr;
         if (!g_sfxInnerZip.empty())
@@ -7597,6 +7700,152 @@ static bool ShotWindow(HWND h, const wstring& file)
     }
     DeleteObject(hbm);
     return ok;
+}
+
+// ---------------------------------------------------------------- 托盘与后台运行
+// 关窗口 = 缩到托盘，任务不断；提示等用户不忙了再弹
+
+static void TrayAdd(HWND owner, const wchar_t* tip)
+{
+    if (!owner) return;
+    TrayRemove();
+    ZeroMemory(&g_nid, sizeof(g_nid));
+    g_nid.cbSize = sizeof(g_nid);
+    g_nid.hWnd = owner;
+    g_nid.uID = 1;
+    g_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+    g_nid.uCallbackMessage = WM_TRAYMSG;
+    g_nid.hIcon = (HICON)LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1),
+                                    IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
+                                    GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
+    if (!g_nid.hIcon) g_nid.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    wcsncpy_s(g_nid.szTip, tip ? tip : L"XiaoChen Zip", _TRUNCATE);
+    g_trayAdded = Shell_NotifyIconW(NIM_ADD, &g_nid) != FALSE;
+}
+
+static void TrayRemove()
+{
+    if (g_trayAdded)
+    {
+        Shell_NotifyIconW(NIM_DELETE, &g_nid);
+        g_trayAdded = false;
+    }
+}
+
+static void TrayBalloon(const wchar_t* title, const wchar_t* body, DWORD flags)
+{
+    if (!g_trayAdded || !title || !body) return;
+    NOTIFYICONDATAW n = g_nid;
+    n.uFlags = NIF_INFO;
+    n.dwInfoFlags = flags;
+    wcsncpy_s(n.szInfoTitle, title, _TRUNCATE);
+    wcsncpy_s(n.szInfo, body, _TRUNCATE);
+    Shell_NotifyIconW(NIM_MODIFY, &n);
+}
+
+static void HideToBackground(HWND wnd, bool busy)
+{
+    if (!wnd) return;
+    g_trayOwner = wnd;
+    TrayAdd(wnd, L"XiaoChen Zip");
+    ShowWindow(wnd, SW_HIDE);
+    TrayBalloon(L"XiaoChen Zip",
+                busy ? Tr(L"任务还在跑，已经转到后台继续。做完会提示你，双击托盘图标可以叫回窗口。")
+                     : Tr(L"缩在托盘里待着。双击图标叫回窗口，右键可以退出。"),
+                NIIF_INFO);
+}
+
+static void RestoreFromTray()
+{
+    HWND w = g_trayOwner;
+    if (!w) w = g_hwnd;
+    if (!w) return;
+    TrayRemove();
+    ShowWindow(w, SW_SHOW);
+    ShowWindow(w, SW_RESTORE);
+    SetForegroundWindow(w);
+    InvalidateRect(w, nullptr, FALSE);
+}
+
+// 多久没动鼠标键盘
+static DWORD IdleMilliseconds()
+{
+    LASTINPUTINFO li{};
+    li.cbSize = sizeof(li);
+    if (!GetLastInputInfo(&li)) return 0;
+    DWORD now = GetTickCount();
+    return (now >= li.dwTime) ? (now - li.dwTime) : 0;
+}
+
+// 前台是不是别人的全屏程序（看视频、打游戏时别打扰）
+static bool ForegroundIsFullscreenOther()
+{
+    HWND fg = GetForegroundWindow();
+    if (!fg) return false;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(fg, &pid);
+    if (pid == GetCurrentProcessId()) return false;
+    RECT wr{};
+    if (!GetWindowRect(fg, &wr)) return false;
+    HMONITOR mon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (!GetMonitorInfoW(mon, &mi)) return false;
+    int w = wr.right - wr.left, h = wr.bottom - wr.top;
+    int mw = mi.rcMonitor.right - mi.rcMonitor.left;
+    int mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
+    return w >= mw - 4 && h >= mh - 4;
+}
+
+// 连续 20 秒没人碰电脑、前台也不是全屏 → 认为他现在没在干别的
+static bool SystemIdleEnough()
+{
+    return IdleMilliseconds() >= 20000 && !ForegroundIsFullscreenOther();
+}
+
+static void QueueNotice(const wstring& title, const wstring& body)
+{
+    g_noticeTitle = title;
+    g_noticeBody = body;
+    g_noticePending = true;
+
+    // 先用托盘气泡轻提示一下，不抢焦点
+    if (g_trayAdded)
+        TrayBalloon(title.c_str(), body.c_str(), NIIF_WARNING);
+
+    HWND host = g_trayOwner ? g_trayOwner : g_hwnd;
+    if (host) SetTimer(host, 3, 1000, nullptr);
+    PumpNotice();
+}
+
+static void PumpNotice()
+{
+    if (!g_noticePending) return;
+    if (!SystemIdleEnough()) return;   // 他还在忙，1 秒后再看
+
+    g_noticePending = false;
+    HWND host = g_trayOwner ? g_trayOwner : g_hwnd;
+    if (host) KillTimer(host, 3);
+
+    RestoreFromTray();
+    MessageBoxW(host, g_noticeBody.c_str(), g_noticeTitle.c_str(),
+                MB_ICONWARNING | MB_OK | MB_TOPMOST);
+}
+
+static void QuitApp(HWND wnd)
+{
+    if (g_busy)
+    {
+        HWND owner = g_trayOwner ? g_trayOwner : wnd;
+        if (MessageBoxW(owner, Tr(L"还有任务在跑，现在退出会把它们中断。确定要退出吗？"),
+                        L"XiaoChen Zip", MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) != IDYES)
+            return;
+    }
+    g_quitting = true;
+    TrayRemove();
+    HWND target = g_trayOwner ? g_trayOwner : wnd;
+    if (target) DestroyWindow(target);
+    else if (g_hwnd) DestroyWindow(g_hwnd);
 }
 
 static int RunGui(const wchar_t* initialPath)

@@ -957,7 +957,32 @@ static wstring FindTar()
     return wstring();
 }
 
-static bool RunHidden(const wstring& cmdline, int& exitCode, wstring& output)
+// 引擎往管道里一次性吐出来的一堆字节，可能 UTF-8 也可能 GBK（中文路径常见）
+static wstring DecodeConsole(const std::string& raw)
+{
+    if (raw.empty()) return wstring();
+    int len = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+                                  raw.c_str(), (int)raw.size(), nullptr, 0);
+    if (len > 0)
+    {
+        wstring w((size_t)len, L'\0');
+        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+                            raw.c_str(), (int)raw.size(), w.data(), len);
+        return w;
+    }
+    len = MultiByteToWideChar(CP_ACP, 0, raw.c_str(), (int)raw.size(), nullptr, 0);
+    if (len > 0)
+    {
+        wstring w((size_t)len, L'\0');
+        MultiByteToWideChar(CP_ACP, 0, raw.c_str(), (int)raw.size(), w.data(), len);
+        return w;
+    }
+    return wstring();
+}
+
+// 跑的同一个隐藏进程；cb 不为空时，每来一整行就回一次（压缩解压靠它数进度）
+static bool RunHiddenEx(const wstring& cmdline, int& exitCode, wstring& output,
+                        void (*cb)(const wstring&, void*), void* user)
 {
     exitCode = -1;
     output.clear();
@@ -992,10 +1017,34 @@ static bool RunHidden(const wstring& cmdline, int& exitCode, wstring& output)
     }
 
     std::string raw;
-    char buf[4096];
+    std::string pend;
+    char buf[8192];
     DWORD got = 0;
     while (ReadFile(rd, buf, sizeof(buf), &got, nullptr) && got > 0)
+    {
         raw.append(buf, (size_t)got);
+        if (!cb) continue;
+        pend.append(buf, (size_t)got);
+        size_t cut = pend.find_last_of('\n');
+        if (cut == std::string::npos) continue;
+        std::string block = pend.substr(0, cut + 1);
+        pend.erase(0, cut + 1);
+        size_t i = 0;
+        while (i < block.size())
+        {
+            size_t j = block.find('\n', i);
+            if (j == std::string::npos) break;
+            std::string ln = block.substr(i, j - i);
+            i = j + 1;
+            while (!ln.empty() && ln.back() == '\r') ln.pop_back();
+            if (!ln.empty()) cb(DecodeConsole(ln), user);
+        }
+    }
+    if (cb && !pend.empty())
+    {
+        while (!pend.empty() && pend.back() == '\r') pend.pop_back();
+        if (!pend.empty()) cb(DecodeConsole(pend), user);
+    }
 
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 1;
@@ -1006,30 +1055,13 @@ static bool RunHidden(const wstring& cmdline, int& exitCode, wstring& output)
     CloseHandle(pi.hProcess);
     CloseHandle(rd);
 
-    if (!raw.empty())
-    {
-        // tar.exe 有中文路径时按 GBK 输出，先按 UTF-8 严格试，失败再按本地代码页
-        int len = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
-                                      raw.c_str(), (int)raw.size(), nullptr, 0);
-        if (len > 0)
-        {
-            wstring w((size_t)len, L'\0');
-            MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
-                                raw.c_str(), (int)raw.size(), w.data(), len);
-            output = w;
-        }
-        else
-        {
-            len = MultiByteToWideChar(CP_ACP, 0, raw.c_str(), (int)raw.size(), nullptr, 0);
-            if (len > 0)
-            {
-                wstring w((size_t)len, L'\0');
-                MultiByteToWideChar(CP_ACP, 0, raw.c_str(), (int)raw.size(), w.data(), len);
-                output = w;
-            }
-        }
-    }
+    output = DecodeConsole(raw);
     return true;
+}
+
+static bool RunHidden(const wstring& cmdline, int& exitCode, wstring& output)
+{
+    return RunHiddenEx(cmdline, exitCode, output, nullptr, nullptr);
 }
 
 static bool Exists(const fs::path& p)
@@ -1057,6 +1089,51 @@ static u64 FolderStats(const fs::path& p, u64& fileCount)
         {
             total += (u64)it->file_size(fec);
             ++fileCount;
+        }
+    }
+    return total;
+}
+
+// 按扩展名猜这个文件好不好压（1.0 = 基本压不动）。压缩进度要靠它反推读了多少。
+static double RatioForExt(const wstring& extIn)
+{
+    wstring e = extIn;
+    for (auto& c : e) c = towlower(c);
+    static const wchar_t* kPacked[] = {
+        L".zip", L".7z", L".rar", L".gz", L".bz2", L".xz", L".zst", L".lz", L".lzma", L".cab",
+        L".iso", L".img", L".jpg", L".jpeg", L".png", L".gif", L".webp", L".heic", L".avif",
+        L".mp4", L".mkv", L".avi", L".mov", L".wmv", L".flv", L".webm", L".m4v", L".ts",
+        L".mp3", L".aac", L".flac", L".m4a", L".ogg", L".opus", L".wma",
+        L".docx", L".xlsx", L".pptx", L".pdf", L".apk", L".jar", L".epub", L".exe", L".dll",
+        L".msi", L".woff", L".woff2", L".ttf", L".otf", L".psd"
+    };
+    static const wchar_t* kText[] = {
+        L".txt", L".csv", L".log", L".json", L".xml", L".html", L".htm", L".md", L".c", L".cpp",
+        L".h", L".hpp", L".py", L".js", L".css", L".sql", L".ini", L".bat", L".ps1", L".yml", L".yaml"
+    };
+    for (auto p : kPacked) if (e == p) return 1.0;
+    for (auto p : kText)   if (e == p) return 0.30;
+    if (e == L".bmp" || e == L".tif" || e == L".tiff" || e == L".wav" || e == L".aiff") return 0.80;
+    return 0.62;
+}
+
+// 跟 FolderStats 一样量体积，顺便按扩展名估一个整体压缩比
+static u64 FolderStatsX(const fs::path& p, u64& fileCount, double& rNum, double& rDen)
+{
+    u64 total = 0;
+    std::error_code ec;
+    fs::recursive_directory_iterator it(p, fs::directory_options::skip_permission_denied, ec), end;
+    for (; !ec && it != end; it.increment(ec))
+    {
+        std::error_code fec;
+        if (it->is_regular_file(fec))
+        {
+            u64 sz = (u64)it->file_size(fec);
+            total += sz;
+            ++fileCount;
+            double r = RatioForExt(it->path().extension().wstring());
+            rNum += (double)sz * r;
+            rDen += (double)sz;
         }
     }
     return total;
@@ -1523,6 +1600,271 @@ static bool FmtSelfCompressed(int i)
     return false;
 }
 
+// ---------------------------------------------------------------- 真实进度（压缩 / 解压）
+// 压缩解压都交给系统的 tar.exe，站外面看不见它干到哪一步。所以让它 -v 一条条报名字：
+//  · 解压：按「目标文件已经写出去多少」算，字节是数的，不是猜的
+//  · 压缩：包体积是随读随写的，用「包涨了多少 ÷ 这一批实测的压缩比」折回读了多少
+// 工作线程只管往下面写，界面每 30ms 读一次；托盘提示文字和窗口标题也跟着它走。
+
+static std::atomic<unsigned long long> g_prDone{ 0 };      // 已处理完的输入字节
+static std::atomic<unsigned long long> g_prTotal{ 0 };     // 一共要处理多少字节（0 = 不知道）
+static std::atomic<unsigned long long> g_prCurSize{ 0 };   // 手上这一条有多大
+static std::atomic<unsigned long long> g_prOutAt{ 0 };     // 这一条开始时包多大
+static std::atomic<int>                g_prEnts{ 0 };      // 已经过手几条
+static std::atomic<bool>               g_prPack{ false };  // true = 压缩
+static std::atomic<double>             g_prRate{ 0.55 };   // 压缩比（写出 / 读入）
+static std::mutex                      g_prMu;
+static wstring                         g_prCurName;       // 手上这条叫什么（显示）
+static wstring                         g_prCurPath;       // 手上这条在本机的路径
+static wstring                         g_prOutPath;       // 压缩时的输出包
+static wstring                         g_prDestRoot;      // 解压时的目标目录
+static std::chrono::steady_clock::time_point g_prT0{};
+static std::chrono::steady_clock::time_point g_prScanT{};
+static unsigned long long              g_prScanVal = 0;
+static bool                            g_prScanOff = false;
+static bool                            g_prHasCur  = false;
+
+struct PrSnap
+{
+    bool  pack = false;
+    int   pct = -1;          // -1 = 总量还说不准，画成走马灯
+    u64   done = 0;
+    u64   total = 0;
+    int   ents = 0;
+    double mbps = 0.0;
+    wstring cur;
+};
+
+static u64 PathSize(const wstring& p)
+{
+    if (p.empty()) return 0;
+    WIN32_FILE_ATTRIBUTE_DATA d{};
+    if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &d)) return 0;
+    if (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) return 0;
+    return ((u64)d.nFileSizeHigh << 32) | d.nFileSizeLow;
+}
+
+static void PrBegin(bool pack, const wstring& outPath, const wstring& destRoot = wstring(),
+                    double rate = 0.55)
+{
+    std::lock_guard<std::mutex> lk(g_prMu);
+    g_prPack = pack;
+    g_prDone = 0;
+    g_prTotal = 0;
+    g_prCurSize = 0;
+    g_prOutAt = 0;
+    g_prEnts = 0;
+    g_prRate = rate;
+    g_prCurName.clear();
+    g_prCurPath.clear();
+    g_prOutPath = outPath;
+    g_prDestRoot = destRoot;
+    g_prT0 = std::chrono::steady_clock::now();
+    g_prScanT = g_prT0;
+    g_prScanVal = 0;
+    g_prScanOff = false;
+    g_prHasCur = false;
+}
+
+static void PrTotal(u64 total) { g_prTotal = total; }
+
+// bsdtar 的 -v 会在名字前面加个动词前缀（"x 文件" / "a 文件"），进度用不上，先撕掉
+static wstring StripTarVerb(const wstring& ln)
+{
+    wstring s = ln;
+    while (!s.empty() && (s.back() == L'\r' || s.back() == L' ')) s.pop_back();
+    if (s.size() > 2 && s[1] == L' ' &&
+        (s[0] == L'x' || s[0] == L'a' || s[0] == L'd' || s[0] == L'c'))
+        s = s.substr(2);
+    return s;
+}
+
+static void PrSetName(const wstring& name)
+{
+    std::lock_guard<std::mutex> lk(g_prMu);
+    g_prCurName = name;
+}
+
+static void PrSetDone(u64 done)
+{
+    std::lock_guard<std::mutex> lk(g_prMu);
+    g_prDone = done;
+}
+
+static void PrAdvance(u64 bytes)
+{
+    std::lock_guard<std::mutex> lk(g_prMu);
+    g_prDone += bytes;
+}
+
+// 引擎报来一个新条目：上一条按实际体积结账，然后切到这一条
+static void PrNextEntry(const wstring& name, const wstring& abs, u64 size)
+{
+    std::lock_guard<std::mutex> lk(g_prMu);
+    if (g_prHasCur)
+    {
+        u64 real = PathSize(g_prCurPath);
+        if (real == 0) real = g_prCurSize;
+        g_prDone += real;
+        if (g_prPack)
+        {
+            u64 outNow = PathSize(g_prOutPath);
+            u64 delta = outNow > g_prOutAt ? outNow - g_prOutAt : 0;
+            if (real > 0 && delta > 4096)
+                g_prRate = (double)delta / (double)real;
+        }
+    }
+    ++g_prEnts;
+    g_prCurName = name;
+    g_prCurPath = abs;
+    g_prCurSize = size;
+    g_prHasCur = true;
+    if (g_prPack) g_prOutAt = PathSize(g_prOutPath);
+}
+
+// 解压时万一引擎的名字报得晚（管道攒批），就自己量一下目标目录已经写出来多少
+static u64 PrScanDest(int& ents)
+{
+    if (g_prDestRoot.empty() || g_prScanOff) return 0;
+    auto now = std::chrono::steady_clock::now();
+    if (now - g_prScanT < std::chrono::milliseconds(700)) return g_prScanVal;
+    g_prScanT = now;
+    auto b = std::chrono::steady_clock::now();
+    u64 files = 0;
+    u64 v = FolderStats(fs::path(g_prDestRoot), files);
+    ents = (int)files;
+    double ms = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - b).count();
+    if (ms > 320) g_prScanOff = true;      // 目录太大，量起来比自己解压还费劲，关掉
+    g_prScanVal = v;
+    return v;
+}
+
+static PrSnap PrGet()
+{
+    std::lock_guard<std::mutex> lk(g_prMu);
+    PrSnap s;
+    s.pack  = g_prPack.load();
+    s.total = g_prTotal.load();
+    s.ents  = g_prEnts.load();
+
+    u64 partial = 0;
+    bool counted = false;
+    bool absDone = false;      // partial 本身就是「总共完成了多少」，不用再加 g_prDone
+
+    if (s.pack)
+    {
+        // 压缩：包体积是随读随写的，用「包多大 ÷ 这批的压缩比」反推读了多少
+        // 引擎的名字报得晚也没关系，这一条不指望它
+        u64 outNow = PathSize(g_prOutPath);
+        double rate = g_prRate.load();
+        if (rate < 0.05) rate = 0.55;
+        u64 fromOut = (u64)((double)outNow / rate);
+        u64 byEnt = g_prDone.load();          // 名字报得上时，条目结算出来的字节
+        partial = fromOut > byEnt ? fromOut : byEnt;
+        if (s.total && partial > s.total) partial = s.total;
+        counted = true;
+        absDone = true;
+    }
+    else
+    {
+        // 解压：已经结账的 + 手上这一条写到多大；再拿「目标目录实际体积」兜底，谁大用谁
+        u64 est = g_prDone.load();
+        if (g_prHasCur && !g_prCurPath.empty())
+        {
+            u64 real = PathSize(g_prCurPath);
+            u64 cap = g_prCurSize.load();
+            if (cap && real > cap) real = cap;
+            est += real;
+        }
+        int scEnts = 0;
+        u64 scan = (s.total > 0) ? PrScanDest(scEnts) : 0;
+        if (scEnts > s.ents) s.ents = scEnts;
+        partial = est > scan ? est : scan;
+        counted = true;
+        absDone = true;
+    }
+
+    s.done = absDone ? partial : (g_prDone.load() + partial);
+    if (s.total > 0)
+    {
+        double f = (double)s.done / (double)s.total;
+        if (f > 1.0) f = 1.0;
+        s.pct = (int)(f * 100.0);
+        if (s.pct > 98) s.pct = 98;      // 差最后收尾那一下不给 100，真完了再给
+    }
+    double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_prT0).count();
+    if (secs > 0.8) s.mbps = (double)s.done / 1048576.0 / secs;
+    s.cur = g_prCurName;
+
+    // 调试用：设了 XZDBG=1 就把每次快照倒进 %TEMP%\xzdbg.txt，定位进度不动的原因
+    static const bool dbgOn = []()
+    {
+        wchar_t v[16]{};
+        return GetEnvironmentVariableW(L"XZDBG", v, 16) > 0;
+    }();
+    if (dbgOn)
+    {
+        static std::atomic<int> n{ 0 };
+        int k = ++n;
+        if (k <= 600 && (k % 6) == 1)
+        {
+            wchar_t tmp[MAX_PATH]{};
+            GetTempPathW(MAX_PATH, tmp);
+            wstring p = wstring(tmp) + L"xzdbg.txt";
+            FILE* f = nullptr;
+            _wfopen_s(&f, p.c_str(), L"a, ccs=UTF-8");
+            if (f)
+            {
+                fwprintf(f, L"#%d pack=%d total=%llu done=%llu pct=%d ents=%d scanoff=%d cur=[%s] path=[%s] psz=%llu scan=%llu dest=[%s]\n",
+                         k, (int)s.pack, (unsigned long long)s.total, (unsigned long long)s.done,
+                         s.pct, s.ents, (int)g_prScanOff, s.cur.c_str(), g_prCurPath.c_str(),
+                         (unsigned long long)PathSize(g_prCurPath),
+                         (unsigned long long)g_prScanVal, g_prDestRoot.c_str());
+                fclose(f);
+            }
+        }
+    }
+    return s;
+}
+
+// 一套进度显示用的字：42%  1.2 GB / 3.0 GB  18.4 MB/s  剩 1 分 20 秒
+static wstring PrReadout(const PrSnap& s)
+{
+    if (s.total == 0 && s.done == 0 && s.ents == 0) return wstring();
+    wstring t;
+    if (s.pct >= 0)
+        t += std::to_wstring(s.pct) + L"%";
+    else
+        t += L"…";
+    if (s.total > 0)
+        t += L"  " + SizeText(s.done) + L" / " + SizeText(s.total);
+    else if (s.done > 0)
+        t += L"  " + SizeText(s.done);
+    if (s.total == 0 && s.ents > 0)
+        t += L"  " + std::to_wstring(s.ents) + Tr(L" 个");
+    if (s.mbps >= 0.05)
+    {
+        wchar_t buf[64];
+        if (s.mbps >= 1.0)
+            swprintf_s(buf, 64, L"  %.1f MB/s", s.mbps);
+        else
+            swprintf_s(buf, 64, L"  %.0f KB/s", s.mbps * 1024.0);
+        t += buf;
+        double left = s.total > s.done ? (double)(s.total - s.done) / (s.mbps * 1048576.0) : 0.0;
+        if (left > 1.5 && s.pct >= 0 && s.pct < 99)
+        {
+            int sec = (int)(left + 0.5);
+            if (sec >= 60)
+                swprintf_s(buf, 64, Tr(L"  剩 %d 分 %d 秒"), sec / 60, sec % 60);
+            else
+                swprintf_s(buf, 64, Tr(L"  剩 %d 秒"), sec);
+            t += buf;
+        }
+    }
+    return t;
+}
+
 // gzip 的压缩级：快=1 / 标准=6 / 最大=9
 static wstring GzLevelArg(int level)
 {
@@ -1788,6 +2130,7 @@ static bool AesCtrFile(std::ofstream& f, const fs::path& file, u64 size,
         if (BCryptHashData(hmac, ciph.data(), (ULONG)ciph.size(), 0) != 0) { ok = false; break; }
         f.write((const char*)ciph.data(), (std::streamsize)ciph.size());
         if (!f.good()) { ok = false; break; }
+        PrAdvance(want);
     }
 
     if (ok)
@@ -1871,10 +2214,12 @@ static int WriteAesZip(const vector<fs::path>& items, const fs::path& out, const
 
     // 4GB 以内，不做 ZIP64
     u64 estimate = 0;
+    u64 plainTotal = 0;
     for (auto& e : ents)
     {
         if (e.dir) continue;
         u64 s = (u64)fs::file_size(e.path, ec);
+        plainTotal += s;
         estimate += s + 28 + 46 + e.name.size() * 2 + 40;
     }
     if (estimate > 0xFFFFFFF0ull || ents.size() > 60000)
@@ -1884,6 +2229,10 @@ static int WriteAesZip(const vector<fs::path>& items, const fs::path& out, const
     }
 
     Line(FmtS(Tr(L"带密码压缩：用 ZIP（AES-256）封装 %s 个文件"), { std::to_wstring(ents.size()) }));
+
+    // 这条路是在本进程里一段一段加密写出去的，字节数是准的（存着写，压缩比就是 1）
+    PrBegin(true, out.wstring(), wstring(), 1.0);
+    PrTotal(plainTotal);
 
     std::ofstream f(out, std::ios::binary | std::ios::trunc);
     if (!f)
@@ -1964,6 +2313,7 @@ static int WriteAesZip(const vector<fs::path>& items, const fs::path& out, const
         f.write((const char*)salt, 16);
         f.write((const char*)(dk + 64), 2);
         unsigned char auth[10] = {};
+        PrSetName(e.path.filename().wstring());
         if (!AesCtrFile(f, e.path, size, dk, dk + 32, auth)) { ok = false; break; }
         f.write((const char*)auth, 10);
         if (!f.good()) { ok = false; break; }
@@ -2403,16 +2753,23 @@ static int CompressMany(const vector<fs::path>& srcItems, fs::path out, bool aut
 
     u64 files = 0;
     u64 original = 0;
+    double rNum = 0.0, rDen = 0.0;      // 按扩展名估的整体压缩比，给进度条用
     for (const auto& it : items)
     {
         if (IsFolder(it))
-            original += FolderStats(it, files);
+            original += FolderStatsX(it, files, rNum, rDen);
         else
         {
             ++files;
-            original += (u64)fs::file_size(it, ec);
+            u64 sz = (u64)fs::file_size(it, ec);
+            original += sz;
+            rNum += (double)sz * RatioForExt(it.extension().wstring());
+            rDen += (double)sz;
         }
     }
+    double ratioGuess = (rDen > 0.0) ? (rNum / rDen) : 0.55;
+    if (ratioGuess < 0.15) ratioGuess = 0.15;
+    if (ratioGuess > 1.0)  ratioGuess = 1.0;
 
     // 同名项目在包里会互相盖掉：把重名的挪到临时目录里加序号（硬链接／目录联接，不复制内容）
     TempDirGuard stageGuard;
@@ -2523,11 +2880,44 @@ static int CompressMany(const vector<fs::path>& srcItems, fs::path out, bool aut
     bool storeHonoured = true;
     wstring fmtArgs = FmtCreateArgs(g_cfg.format, g_cfg.level, storeHonoured);
 
-    wstring cmd = Quote(tar) + L" " + fmtArgs + L" -c -f " + Quote(out.wstring()) + srcArgs;
+    // 压缩进度：包是随读随写的，看它涨到哪儿就知道读到哪儿了
+    PrBegin(true, out.wstring(), wstring(), ratioGuess);
+    PrTotal(original);
+    vector<wstring> roots;
+    for (const auto& it : work)
+    {
+        fs::path par = it.parent_path();
+        if (par.empty()) par = fs::current_path();
+        roots.push_back(par.wstring());
+    }
+    auto onPackLine = [](const wstring& ln, void* u)
+    {
+        vector<wstring>* rs = reinterpret_cast<vector<wstring>*>(u);
+        wstring name = StripTarVerb(ln);
+        if (name.empty()) return;
+        if (name.size() > 4 && name.compare(0, 4, L"tar:") == 0) return;   // 引擎自己的抱怨，不是文件
+        if (name.back() == L'/' || name.back() == L'\\')
+        {
+            PrNextEntry(name, wstring(), 0);          // 目录：只更新正在处理的名字
+            return;
+        }
+        wstring abs;
+        for (const auto& r : *rs)
+        {
+            fs::path c = fs::path(r) / fs::path(name);
+            if (Exists(c)) { abs = c.wstring(); break; }
+        }
+        if (abs.empty())
+            PrNextEntry(name, wstring(), 0);
+        else
+            PrNextEntry(fs::path(abs).filename().wstring(), abs, PathSize(abs));
+    };
+
+    wstring cmd = Quote(tar) + L" " + fmtArgs + L" -c -v -f " + Quote(out.wstring()) + srcArgs;
 
     int code = -1;
     wstring output;
-    if (!RunHidden(cmd, code, output))
+    if (!RunHiddenEx(cmd, code, output, onPackLine, &roots))
     {
         Line(Tr(L"启动压缩引擎失败。"));
         return 3;
@@ -2866,6 +3256,7 @@ static DWORD CALLBACK IsoCopyProgress(LARGE_INTEGER, LARGE_INTEGER transferred,
     {
         c->lastPost = now;
         uint64_t cur = c->bytesDone + (uint64_t)transferred.QuadPart;
+        PrSetDone(cur);
         int pct = c->bytesTotal ? (int)(cur * 100 / c->bytesTotal) : 0;
         if (pct > 99) pct = 99;
         PostStatus(FmtS(Tr(L"正在从光盘镜像复制：%s%%（%s / %s，第 %s 个文件）"),
@@ -2928,6 +3319,8 @@ static size_t CopyIsoTree(const fs::path& srcRoot, const fs::path& destRoot, siz
     ctx.bytesTotal = bytesTotal;
     ctx.filesTotal = files.size();
     ctx.lastPost = std::chrono::steady_clock::now();
+    PrBegin(false, wstring(), destRoot.wstring());
+    PrTotal(bytesTotal);
     if (!files.empty())
         PostStatus(FmtS(Tr(L"光盘镜像里共 %s 个文件（%s），开始复制..."),
                         { std::to_wstring(files.size()), SizeText(bytesTotal) }));
@@ -2938,6 +3331,7 @@ static size_t CopyIsoTree(const fs::path& srcRoot, const fs::path& destRoot, siz
         std::error_code e;
         fs::create_directories(to.parent_path(), e);
         SetFileAttributesW(to.c_str(), FILE_ATTRIBUTE_NORMAL);
+        PrSetName(f.rel.filename().wstring());
         if (!CopyFileExW(f.src.c_str(), to.c_str(), IsoCopyProgress, &ctx, nullptr, 0))
         {
             ++ctx.failed;
@@ -3054,16 +3448,37 @@ static int Extract(const fs::path& zip, fs::path dest, bool uniqueDest = true)
         return 2;
     }
 
+    wstring destStr = dest.wstring();
+    u64 prTotal = indexed ? info.totalOriginal : 0;
+    auto onXLine = [](const wstring& ln, void* u)
+    {
+        const wstring* root = reinterpret_cast<const wstring*>(u);
+        wstring name = StripTarVerb(ln);
+        if (name.empty()) return;
+        if (name.size() > 4 && name.compare(0, 4, L"tar:") == 0) return;   // 引擎的报错，不是文件
+        if (name.back() == L'/' || name.back() == L'\\')
+        {
+            PrNextEntry(name, wstring(), 0);
+            return;
+        }
+        wstring rel = name;
+        for (auto& ch : rel) if (ch == L'/') ch = L'\\';
+        fs::path abs = fs::path(*root) / fs::path(rel);
+        PrNextEntry(fs::path(rel).filename().wstring(), abs.wstring(), 0);
+    };
+
     auto runExtract = [&](wstring& outText, const wstring& extraArgs) -> int
     {
-        wstring cmd = Quote(tar) + L" -x -f " + Quote(zip.wstring()) + L" -C " + Quote(dest.wstring());
+        PrBegin(false, wstring(), destStr);
+        PrTotal(prTotal);
+        wstring cmd = Quote(tar) + L" -x -v -f " + Quote(zip.wstring()) + L" -C " + Quote(dest.wstring());
         if (!extraArgs.empty())
             cmd += L" " + extraArgs;
         if (!g_password.empty())
             cmd += L" --passphrase " + Quote(g_password);
         int c = -999;
         outText.clear();
-        if (!RunHidden(cmd, c, outText))
+        if (!RunHiddenEx(cmd, c, outText, onXLine, &destStr))
             return -1000;
         return c;
     };
@@ -5312,6 +5727,7 @@ static bool    g_noticePending = false;
 static void TrayAdd(HWND owner, const wchar_t* tip);
 static void TrayRemove();
 static void TrayBalloon(const wchar_t* title, const wchar_t* body, DWORD flags);
+static void TrayTip(const wstring& tip);
 static void HideToBackground(HWND wnd, bool busy);
 static void RestoreFromTray();
 static bool SystemIdleEnough();
@@ -5321,7 +5737,12 @@ static void QuitApp(HWND wnd);
 static vector<wstring> g_items;   // 待处理的项目（多选：可以同时放文件和文件夹）
 static bool    g_busy = false;
 static int     g_hover = HID_NONE;
-static int     g_progress = 0;
+// 进度显示（v2.9）：真字节数算出来的，不是原地打转的假动画
+static int     g_showPct = -1;    // 显示到的百分比，-1 = 总量还不清楚
+static int     g_marquee = 0;     // 总量不清楚时那根来回走的条
+static PrSnap  g_prView;          // 定时器取的一帧快照，画的时候直接读
+static wstring g_prText;          // "42%  1.2 GB / 3.0 GB  18 MB/s" 这一行
+static bool    g_trayTipDone = false;   // 每次打开只提示一次
 static wstring g_status;   // 文案在 RunGui 里按当前语言填入
 static bool    g_hasResult = false;
 static int     g_dpi = 96;
@@ -5680,21 +6101,36 @@ static void PaintUi(HWND hwnd)
                g_hasResult ? C_ACCENT : RGB(80, 86, 96), DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
     RECT rStatus{ S(44), S(378), rc.right - S(44), S(404) };
+    RECT rPct{ rStatus.left, rStatus.top, rStatus.right, rStatus.bottom };
+    if (g_busy && !g_prText.empty())
+        rStatus.right = rPct.left + (rPct.right - rPct.left) * 3 / 5;   // 左边留给状态文字
     DrawTextIn(dc, g_status, rStatus, g_fStatus, C_SUB, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+    if (g_busy && !g_prText.empty())
+        DrawTextIn(dc, g_prText, rPct, g_fStatus, C_ACCENT, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
 
-    RECT track{ S(44), S(414), rc.right - S(44), S(420) };
-    FillRound(dc, track, S(3), C_TRACK);
+    RECT track{ S(44), S(412), rc.right - S(44), S(422) };
+    FillRound(dc, track, S(5), C_TRACK);
     if (g_busy)
     {
         int totalW = track.right - track.left;
-        int w = totalW / 4;
-        int x = track.left + (totalW - w) * g_progress / 100;
-        RECT fillBar{ x, track.top, x + w, track.bottom };
-        FillRound(dc, fillBar, S(3), C_ACCENT);
+        if (g_showPct >= 0)
+        {
+            int w = totalW * g_showPct / 100;
+            if (w < S(2)) w = S(2);
+            RECT fillBar{ track.left, track.top, track.left + w, track.bottom };
+            FillRound(dc, fillBar, S(5), C_ACCENT);
+        }
+        else
+        {
+            int w = totalW / 4;
+            int x = track.left + (totalW - w) * g_marquee / 100;
+            RECT fillBar{ x, track.top, x + w, track.bottom };
+            FillRound(dc, fillBar, S(5), C_ACCENT);
+        }
     }
     else if (g_hasResult)
     {
-        FillRound(dc, track, S(3), C_OK);
+        FillRound(dc, track, S(5), C_OK);
     }
 
     RECT logPanel{ S(44), S(436), rc.right - S(44), rc.bottom - S(24) };
@@ -5861,7 +6297,10 @@ static void StartWork(int mode)
 
     g_busy = true;
     g_hasResult = false;
-    g_progress = 0;
+    g_showPct = -1;
+    g_marquee = 0;
+    g_prText.clear();
+    PrBegin(mode == 0, wstring());
     SetTimer(g_hwnd, 1, 30, nullptr);
 
     vector<wstring> items = g_items;
@@ -6133,23 +6572,39 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         g_busy = false;
         KillTimer(hwnd, 1);
         g_hasResult = (wp == 1);
-        g_progress = 100;
+        g_showPct = 100;
+        g_prText.clear();
         SetStatus(g_hasResult ? Tr(L"完成，点「打开位置」就能找到结果") : Tr(L"出错了，详情见下方日志"));
-        // 窗口已经缩到托盘时：成功轻轻提示一句，失败等他空下来再弹
-        if (!IsWindowVisible(hwnd))
-        {
-            if (g_hasResult)
-                TrayBalloon(L"XiaoChen Zip", Tr(L"后台任务做完了，双击托盘图标回来看结果。"), NIIF_INFO);
-            else
-                QueueNotice(L"XiaoChen Zip",
-                            Tr(L"刚才那个任务没能做完，点开日志能看到卡在哪一步。"));
-        }
+        SetWindowTextW(hwnd, L"XiaoChen Zip");
+        TrayTip(g_hasResult ? wstring(L"XiaoChen Zip · 已完成")
+                            : wstring(L"XiaoChen Zip · 出错了，回来看看日志"));
+        // 缩在托盘里就安安静静跑完：不弹气泡、不弹框，结果在状态栏和托盘提示里
+        InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
 
     case WM_TIMER:
         if (wp == 1 && g_busy)
         {
-            g_progress = (g_progress + 6) % 100;
+            PrSnap s = PrGet();
+            g_prView = s;
+            if (s.pct >= 0)
+            {
+                if (s.pct > g_showPct) g_showPct = s.pct;   // 只往前走，别来回跳
+            }
+            g_marquee = (g_marquee + 5) % 100;
+            g_prText = PrReadout(s);
+            // 标题和托盘提示上也带着百分比，缩到托盘也不用打开窗口看
+            static DWORD lastTip = 0;
+            DWORD now = GetTickCount();
+            if (now - lastTip > 400)
+            {
+                lastTip = now;
+                wstring phase = s.pack ? Tr(L"压缩中") : Tr(L"解压中");
+                wstring tip = L"XiaoChen Zip · " + phase;
+                if (s.pct >= 0) tip += L" " + std::to_wstring(s.pct) + L"%";
+                SetWindowTextW(hwnd, tip.c_str());
+                TrayTip(tip);
+            }
             InvalidateRect(hwnd, nullptr, FALSE);
         }
         if (wp == 3) PumpNotice();
@@ -6317,7 +6772,7 @@ static const int SET_W = 620;
 static const int SET_H = 1006;
 
 // ---------------------------------------------------------------- 检查更新
-static const wchar_t* kAppVer    = L"2.8";
+static const wchar_t* kAppVer    = L"2.9";
 static const wchar_t* kReleaseUrl = L"https://github.com/XiaoChen126126/XiaoChen-Zip/releases";
 
 // "v1.9.2" / "1.9" → 数字串，方便逐段比大小
@@ -7812,16 +8267,31 @@ static void TrayBalloon(const wchar_t* title, const wchar_t* body, DWORD flags)
     Shell_NotifyIconW(NIM_MODIFY, &n);
 }
 
+// 只改托盘图标下面那行提示文字，不弹任何东西（进度就靠它报）
+static void TrayTip(const wstring& tip)
+{
+    if (!g_trayAdded || tip.empty()) return;
+    NOTIFYICONDATAW n = g_nid;
+    n.uFlags = NIF_TIP;
+    wcsncpy_s(n.szTip, tip.c_str(), _TRUNCATE);
+    Shell_NotifyIconW(NIM_MODIFY, &n);
+}
+
 static void HideToBackground(HWND wnd, bool busy)
 {
     if (!wnd) return;
     g_trayOwner = wnd;
     TrayAdd(wnd, L"XiaoChen Zip");
     ShowWindow(wnd, SW_HIDE);
-    TrayBalloon(L"XiaoChen Zip",
-                busy ? Tr(L"任务还在跑，已经转到后台继续。做完会提示你，双击托盘图标可以叫回窗口。")
-                     : Tr(L"缩在托盘里待着。双击图标叫回窗口，右键可以退出。"),
-                NIIF_INFO);
+    // 每次打开节目只提示这一下，后面就一直安安静静在托盘里干活
+    if (!g_trayTipDone)
+    {
+        g_trayTipDone = true;
+        TrayBalloon(L"XiaoChen Zip",
+                    busy ? Tr(L"已经缩到托盘，任务在后台接着跑。双击图标叫回窗口，右键退出。")
+                         : Tr(L"已经缩到托盘。双击图标叫回窗口，右键退出。"),
+                    NIIF_INFO);
+    }
 }
 
 static void RestoreFromTray()

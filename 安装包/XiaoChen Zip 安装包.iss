@@ -7,7 +7,7 @@
 ;       程序里还能在「设置」里切换全部 15 种界面语言（含越南语、印尼语）。
 
 #define AppName "XiaoChen Zip"
-#define AppVersion "2.7"
+#define AppVersion "2.8"
 #define AppPublisher "xiaochenky.com"
 #define AppExeName "XiaoChen Zip.exe"
 ; 卸载走程序自己的 -uninstall，不再生成 4 MB 的 unins000.exe

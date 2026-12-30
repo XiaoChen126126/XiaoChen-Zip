@@ -5294,6 +5294,14 @@ static bool    ShotWindow(HWND h, const wstring& file);
 
 // ---- 托盘与后台运行（v2.6）：关窗口不退出，任务在后台接着跑；失败提示等系统空闲再弹
 static const UINT WM_TRAYMSG = WM_APP + 30;
+
+// ---- 单实例（v2.8）：再点一次程序，不再起第二个后台进程，而是把已经跑着的那个叫出来
+static const UINT  WM_SHOWME      = WM_APP + 33;
+static const DWORD kCopyDataMagic = 0x58435A31;   // 'XCZ1'：带过来的待打开文件
+static HANDLE      g_singleMutex  = nullptr;      // 留着不放，进程退出时系统自动释放
+static HWND        FindRunningInstance();
+static bool        HandOffToRunning(const wstring& fileArg);
+static void        ForceForeground(HWND h);
 static NOTIFYICONDATAW g_nid{};
 static bool    g_trayAdded = false;
 static HWND    g_trayOwner = nullptr;
@@ -6192,6 +6200,34 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         }
         return 0;
 
+    case WM_SHOWME:
+        // 又点了一次程序：把已经在跑的这个叫到前面来
+        RestoreFromTray();
+        ForceForeground(hwnd);
+        return 0;
+
+    case WM_COPYDATA:
+    {
+        PCOPYDATASTRUCT cd = (PCOPYDATASTRUCT)lp;
+        if (cd && cd->dwData == kCopyDataMagic && cd->lpData && cd->cbData > 0)
+        {
+            std::string u8((const char*)cd->lpData, cd->cbData);
+            while (!u8.empty() && u8.back() == '\0') u8.pop_back();
+            wstring p = WideOfUtf8(u8);
+            if (!p.empty())
+            {
+                AddItemPath(p);
+                SyncItemsStatus();
+                AppendLog(FmtS(Tr(L"又点了一次程序，把「%s」接到了已经开着的这个窗口里"),
+                              { ShortName(p, 56) }));
+            }
+            RestoreFromTray();
+            ForceForeground(hwnd);
+            return TRUE;
+        }
+        break;
+    }
+
     case WM_TRAYMSG:
         if (lp == WM_LBUTTONDBLCLK || lp == WM_LBUTTONUP || lp == WM_LBUTTONDOWN)
         {
@@ -6281,7 +6317,7 @@ static const int SET_W = 620;
 static const int SET_H = 1006;
 
 // ---------------------------------------------------------------- 检查更新
-static const wchar_t* kAppVer    = L"2.7";
+static const wchar_t* kAppVer    = L"2.8";
 static const wchar_t* kReleaseUrl = L"https://github.com/XiaoChen126126/XiaoChen-Zip/releases";
 
 // "v1.9.2" / "1.9" → 数字串，方便逐段比大小
@@ -12725,6 +12761,106 @@ static int RunSetup(const wstring& presetDir)
 
 #endif // XZ_SETUP
 
+// ---------------------------------------------------------------- 单实例
+// 以前每点一次程序就多一个后台进程，托盘里越堆越多。现在先看有没有已经开着的：
+// 有就把那个叫到前面来（顺便把要找开的包递过去），自己悄悄退出。
+
+static bool IsOurMainWindow(HWND h)
+{
+    wchar_t cls[64] = {};
+    if (!GetClassNameW(h, cls, 64)) return false;
+    if (wcscmp(cls, L"XiaoChenZipWindow") != 0) return false;
+
+    DWORD pid = 0;
+    GetWindowThreadProcessId(h, &pid);
+    if (!pid || pid == GetCurrentProcessId()) return false;
+
+    // 类名已经够独特了，再核一下进程映像名，防止认错别人的窗口
+    HANDLE ph = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!ph) return true;
+    wchar_t path[MAX_PATH] = {};
+    DWORD n = MAX_PATH;
+    bool same = false;
+    if (QueryFullProcessImageNameW(ph, 0, path, &n))
+    {
+        wstring p = path;
+        for (auto& c : p) c = towlower(c);
+        const wstring tail = L"xiaochen zip.exe";
+        same = p.size() >= tail.size() && p.compare(p.size() - tail.size(), tail.size(), tail) == 0;
+    }
+    CloseHandle(ph);
+    return same;
+}
+
+struct MainFindCtx { HWND out; };
+
+static BOOL CALLBACK MainFindProc(HWND h, LPARAM lp)
+{
+    if (IsOurMainWindow(h))
+    {
+        ((MainFindCtx*)lp)->out = h;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static HWND FindRunningInstance()
+{
+    MainFindCtx c{ nullptr };
+    EnumWindows(MainFindProc, (LPARAM)&c);
+    return c.out;
+}
+
+static void ForceForeground(HWND h)
+{
+    if (!h) return;
+
+    HWND fg = GetForegroundWindow();
+    DWORD fgThread = fg ? GetWindowThreadProcessId(fg, nullptr) : 0;
+    DWORD myThread = GetCurrentThreadId();
+    bool attached = false;
+    if (fgThread && fgThread != myThread)
+        attached = AttachThreadInput(myThread, fgThread, TRUE) != FALSE;
+
+    ShowWindow(h, SW_SHOW);
+    if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+    SetForegroundWindow(h);
+    BringWindowToTop(h);
+
+    if (attached) AttachThreadInput(myThread, fgThread, FALSE);
+
+    if (GetForegroundWindow() != h)
+    {
+        FLASHWINFO fi{ sizeof(fi), h, FLASHW_TRAY | FLASHW_TIMERNOFG, 0, 0 };
+        FlashWindowEx(&fi);
+    }
+}
+
+static bool HandOffToRunning(const wstring& fileArg)
+{
+    HWND h = FindRunningInstance();
+    if (!h) return false;
+
+    if (!fileArg.empty())
+    {
+        std::string u8 = U8OfWide(fileArg);
+        std::vector<char> buf(u8.begin(), u8.end());
+        buf.push_back('\0');
+        COPYDATASTRUCT cd{};
+        cd.dwData = kCopyDataMagic;
+        cd.cbData = (DWORD)buf.size();
+        cd.lpData = buf.data();
+        DWORD_PTR r = 0;
+        SendMessageTimeoutW(h, WM_COPYDATA, 0, (LPARAM)&cd,
+                            SMTO_ABORTIFHUNG | SMTO_BLOCK, 3000, &r);
+    }
+
+    DWORD_PTR r2 = 0;
+    SendMessageTimeoutW(h, WM_SHOWME, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 3000, &r2);
+    ForceForeground(h);
+    return true;
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -12868,6 +13004,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
     {
         wstring init = pos.empty() ? wstring() : pos[0];
         LocalFree(argv);
+
+        // 单实例：自检模式（-shot）不参与，其余情况先看有没有已经开着的
+        if (g_shotPath.empty())
+        {
+            g_singleMutex = CreateMutexW(nullptr, FALSE, L"XiaoChenZip.SingleInstance.v1");
+            if (g_singleMutex && GetLastError() == ERROR_ALREADY_EXISTS)
+            {
+                // 已经有一个在跑（哪怕缩在托盘里）：把那个叫出来，自己退出，不再多一个后台进程
+                for (int i = 0; i < 16; ++i)
+                {
+                    if (HandOffToRunning(init)) return 0;
+                    Sleep(120);   // 对方可能刚启动、窗口还没建好
+                }
+                // 找不到它的窗口时才照常开一个，免得点了没反应
+            }
+        }
+
         return RunGui(init.empty() ? nullptr : init.c_str());
     }
 

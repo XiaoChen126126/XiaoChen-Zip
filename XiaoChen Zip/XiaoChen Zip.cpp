@@ -1510,7 +1510,10 @@ static HWND    g_hwnd;         // 图形界面主窗口（提前声明：解压�
 
 static wstring g_lastOutput;   // 最近一次成功的输出位置，界面「打开位置」用
 static wstring g_password;     // 解压密码（界面里输了密码后沿用，命令行用 -p 指定）
+static wstring g_passwordArchive; // 这个密码是给哪个包输的：换一个包就别接着用（v3.1）
 static bool    g_quiet = false; // 从资源管理器右键调用时不打扰用户，装完自动打开目录
+
+static bool PreparePasswordForArchive(const fs::path& ark);   // v3.1，定义在保险库那一节后面
 
 // 引擎在报错里提到密码/加密时，认为这个包是加密的
 static bool MentionsPassphrase(const wstring& s)
@@ -3382,6 +3385,150 @@ static int ExtractIsoImage(const fs::path& iso, const fs::path& dest, size_t& ou
     return 0;
 }
 
+// ---------------------------------------------------------------- 加密包先验（v3.1）
+// 别的软件加密的包，解压引擎有时会「装作成功」：悄悄跳过加密项，或者只吐出一堆 0 字节
+// 的空壳文件。用户看到的就是「别的软件要密码，这里不输密码也能解」。所以不再等引擎报错，
+// 自己先看一遍文件头：只要目录里有加密标记，就必须先拿到密码，解完再逐个核对大小。
+
+// ZIP 看中央目录的加密位；7z 看文件头的方法链里有没有 AES 编码器（06 F1 07 01）
+static bool DetectEncryptedArchive(const fs::path& ark, size_t& encEntries, u64& encBytes)
+{
+    encEntries = 0;
+    encBytes = 0;
+
+    ZipInfo info;
+    wstring err;
+    if (ReadZipInfo(ark, info, err))
+    {
+        for (const auto& e : info.entries)
+        {
+            if (e.flags & 1)
+            {
+                ++encEntries;
+                encBytes += e.original;
+            }
+        }
+        return encEntries > 0;
+    }
+
+    std::ifstream f(ark.wstring(), std::ios::binary);
+    if (!f) return false;
+    unsigned char sig[6] = {};
+    f.read(reinterpret_cast<char*>(sig), 6);
+    if (!(sig[0] == 0x37 && sig[1] == 0x7A && sig[2] == 0xBC &&
+          sig[3] == 0xAF && sig[4] == 0x27 && sig[5] == 0x1C))
+        return false;                                   // 不是 7z
+
+    f.seekg(12);
+    unsigned char sh[16] = {};
+    f.read(reinterpret_cast<char*>(sh), 16);            // 起始头里的「下一个头偏移 / 长度」
+    u64 off = 0, size = 0;
+    for (int i = 7; i >= 0; --i) off  = (off  << 8) | sh[i];
+    for (int i = 7; i >= 0; --i) size = (size << 8) | sh[8 + i];
+    if (size == 0 || size > (8u << 20)) return false;
+
+    f.seekg((std::streamoff)(32 + off));
+    std::vector<unsigned char> hdr((size_t)size);
+    f.read(reinterpret_cast<char*>(hdr.data()), (std::streamsize)size);
+    static const unsigned char kAes[4] = { 0x06, 0xF1, 0x07, 0x01 };
+    for (size_t i = 0; i + 4 <= hdr.size(); ++i)
+    {
+        if (memcmp(hdr.data() + i, kAes, 4) == 0)
+        {
+            encEntries = 1;
+            return true;
+        }
+    }
+    return false;
+}
+
+// 数一下加密项里有多少「解出来是空壳」（文件不存在，或大小跟目录里记的不一致）
+static size_t CountBadEncryptedOutputs(const fs::path& dest, const ZipInfo& info)
+{
+    size_t bad = 0;
+    for (const auto& e : info.entries)
+    {
+        if (!(e.flags & 1) || e.original == 0) continue;   // 没加密，或者本来就是空文件
+        if (e.name.empty() || e.name.back() == L'/' || e.name.back() == L'\\') continue;
+        wstring rel = e.name;
+        for (auto& ch : rel) if (ch == L'/') ch = L'\\';
+        fs::path f = dest / fs::path(rel);
+        std::error_code ec;
+        if (!fs::exists(f, ec))
+        {
+            ++bad;
+            continue;
+        }
+        u64 sz = (u64)fs::file_size(f, ec);
+        if (ec || sz != e.original) ++bad;
+    }
+    return bad;
+}
+
+// 密码没对时留下的空壳文件，别留在目录里让人误会
+static void RemoveEmptyEncryptedOutputs(const fs::path& dest, const ZipInfo& info)
+{
+    for (const auto& e : info.entries)
+    {
+        if (!(e.flags & 1) || e.original == 0) continue;
+        if (e.name.empty() || e.name.back() == L'/' || e.name.back() == L'\\') continue;
+        wstring rel = e.name;
+        for (auto& ch : rel) if (ch == L'/') ch = L'\\';
+        fs::path f = dest / fs::path(rel);
+        std::error_code ec;
+        if (!fs::exists(f, ec)) continue;
+        if (fs::file_size(f, ec) == 0 && !ec)
+            fs::remove(f, ec);
+    }
+}
+
+// 系统的 tar 引擎解不了 7z 的 AES（会直接说「内容已加密，暂不支持」）。
+// 机器上装了 7-Zip 就借它来解一下，没有就老实告诉用户。
+static wstring FindSevenZip()
+{
+    const wchar_t* cands[] = {
+        L"C:\\Program Files\\7-Zip\\7z.exe",
+        L"C:\\Program Files (x86)\\7-Zip\\7z.exe"
+    };
+    for (const wchar_t* c : cands)
+        if (Exists(fs::path(c))) return wstring(c);
+
+    wchar_t buf[MAX_PATH] = {};
+    DWORD n = sizeof(buf);
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\7-Zip", L"Path",
+                     RRF_RT_REG_SZ, nullptr, buf, &n) == ERROR_SUCCESS)
+    {
+        wstring p = wstring(buf) + L"7z.exe";
+        if (Exists(fs::path(p))) return p;
+    }
+    return wstring();
+}
+
+static int ExtractWithSevenZip(const fs::path& zip, const fs::path& dest,
+                               const wstring& pass, size_t& outFiles)
+{
+    outFiles = 0;
+    wstring z = FindSevenZip();
+    if (z.empty()) return -1;
+
+    Line(Tr(L"这个加密包自带引擎解不开，改用系统里的 7-Zip 再试一次..."));
+    wstring cmd = Quote(z) + L" x -y -bd -o" + Quote(dest.wstring()) + L" " + Quote(zip.wstring());
+    if (!pass.empty()) cmd += L" -p" + Quote(pass);
+
+    int code = -1;
+    wstring out;
+    if (!RunHidden(cmd, code, out)) return -1000;
+
+    std::error_code ec;
+    for (auto it = fs::recursive_directory_iterator(dest, ec);
+         it != fs::recursive_directory_iterator(); it.increment(ec))
+    {
+        if (ec) break;
+        if (it->is_regular_file(ec)) ++outFiles;
+    }
+    return (code == 0 && outFiles > 0) ? 0 : 1;
+}
+
 static int Extract(const fs::path& zip, fs::path dest, bool uniqueDest = true)
 {
     std::error_code ec;
@@ -3394,6 +3541,15 @@ static int Extract(const fs::path& zip, fs::path dest, bool uniqueDest = true)
     ZipInfo info;
     wstring err;
     bool indexed = ReadZipInfo(zip, info, err);
+
+    // v3.1：带密码的包，解压前先把密码要到手（没密码就不跑引擎，免得它「装作成功」）
+    if (!PreparePasswordForArchive(zip))
+        return 5;
+
+    size_t encEntries = 0;
+    u64 encBytes = 0;
+    bool encrypted = DetectEncryptedArchive(zip, encEntries, encBytes);
+    bool is7z = (SniffKind(zip) == ZK_7Z);
 
     if (dest.empty())
     {
@@ -3485,19 +3641,34 @@ static int Extract(const fs::path& zip, fs::path dest, bool uniqueDest = true)
 
     int code = -1;
     wstring output;
+    size_t okFiles = 0;          // 借 7-Zip 解开时，它数出来的文件数
+    bool viaSevenZip = false;
+
+    // 引擎说成功也不算数：加密项按目录里的原始大小逐个核对，出现空壳就当作密码不对
+    auto verifyCipher = [&]()
+    {
+        if (code != 0 || !indexed) return;
+        size_t bad = CountBadEncryptedOutputs(dest, info);
+        if (!bad) return;
+        Line(FmtS(Tr(L"有 %s 个加密文件只解出空壳，密码应该不对"), { std::to_wstring(bad) }));
+        output = L"passphrase";
+        code = 1;
+    };
+
     code = runExtract(output, L"");
     if (code == -1000)
     {
         Line(Tr(L"启动解压引擎失败。"));
         return 3;
     }
+    verifyCipher();
 
     // 加密压缩包：让用户输密码再重试（ZIP 的 AES / 传统加密、7Z 加密都走这条）
     // 密码输错还能再输，最多三次；解压失败时也不把旧密码留着祸害下一个包
     int tries = 0;
     while (code != 0 && g_guiMode && tries < 3)
     {
-        bool hint = MentionsPassphrase(output);
+        bool hint = MentionsPassphrase(output) || !g_passwordArchive.empty();
         if (!hint && g_password.empty()) break;   // 报错跟密码无关，别瞎问
         if (!hint && tries > 0) break;            // 密码已经试过，是别的原因失败
         ++tries;
@@ -3507,41 +3678,50 @@ static int Extract(const fs::path& zip, fs::path dest, bool uniqueDest = true)
             Line(Tr(L"没有输入密码，这次解压先停下"));
             break;
         }
+        g_passwordArchive = zip.wstring();
         Line(tries == 1 ? Tr(L"用输入的密码重试解压...") : Tr(L"密码可能不对，再试一次..."));
-        code = runExtract(output, L"");
-    }
-
-    // 还是不行？先别急着说「打不开」——读一下文件头，看它真实是什么格式。
-    // 扩展名是可以随便改的，内容改不了。
-    if (code != 0)
-    {
-        ZipKind kind = SniffKind(zip);
-        if (kind == ZK_UNKNOWN && LooksIso(zip)) kind = ZK_ISO;
-        const wchar_t* fmt = KindFormatArg(kind);
-        if (fmt && *fmt)
+        // 7z 的 AES 自带引擎压根解不了，别让人反复输密码：有 7-Zip 就先用它
+        if (is7z && g_password.size())
         {
-            const wchar_t* nm = KindName(kind);
-            Line(FmtS(Tr(L"直接解没成，看文件内容它其实是 %s 格式，换个方式再试一次..."),
-                      { wstring(nm) }));
-            g_password.clear();
-            wstring out2;
-            int code2 = runExtract(out2, fmt);
-            if (code2 == 0)
+            size_t got = 0;
+            if (ExtractWithSevenZip(zip, dest, g_password, got) == 0)
             {
+                okFiles = got;
+                viaSevenZip = true;
                 code = 0;
-                output.clear();
-                Line(Tr(L"按真实格式解开了（这个包的扩展名和内容对不上）"));
-            }
-            else if (!out2.empty())
-            {
-                output = out2;
+                break;
             }
         }
+        code = runExtract(output, L"");
+        verifyCipher();
     }
+
+    if (viaSevenZip)
+        return finishOk(okFiles);
 
     if (code != 0)
     {
+        // 7z 把文件名头压起来了，光看文件头认不出加密，就以引擎的话为准
+        if (!encrypted && MentionsPassphrase(output)) encrypted = true;
+
+        if (encrypted && indexed && uniqueDest)
+            RemoveEmptyEncryptedOutputs(dest, info);   // 密码没对留下的空壳别留着
+
+        // 自带引擎确实解不动这个加密包（7z 的 AES 引擎本身不支持）：机器上有 7-Zip 就借它一次
+        if (encrypted && !g_password.empty())
+        {
+            size_t got = 0;
+            int rc7 = ExtractWithSevenZip(zip, dest, g_password, got);
+            if (rc7 == 0)
+                return finishOk(got);
+            if (rc7 == -1)
+                Line(Tr(L"这颗包是 AES 加密的 7z，本程序自带引擎解不了，机器上又没装 7-Zip"));
+        }
+
         g_password.clear();     // 别让错密码留到下一个包
+        g_passwordArchive.clear();
+        if (encrypted)
+            Line(Tr(L"这个压缩包有密码，密码不对就解不开，再试一次吧"));
         Line(FmtS(Tr(L"解压失败，引擎返回码：%s"), { std::to_wstring(code) }));
         if (!output.empty())
         {
@@ -4174,6 +4354,53 @@ static bool VaultLookup(const wstring& archivePath, wstring& pass)
         return true;
     }
     return false;
+}
+
+// v3.1：解压前确认密码。带密码的包没有密码就压根不跑引擎，
+// 免得引擎跳过加密项、或者只留下 0 字节空壳，看上去像「不用密码也能解」。
+static bool PreparePasswordForArchive(const fs::path& ark)
+{
+    size_t encCount = 0;
+    u64 encBytes = 0;
+    if (!DetectEncryptedArchive(ark, encCount, encBytes))
+        return true;                       // 没密码，照常解
+
+    wstring path = ark.wstring();
+
+    // 上一个包用过的密码不能拿来顶这个包（压缩时输入的密码也一样，见 StartWork）
+    if (!g_password.empty() && !g_passwordArchive.empty() &&
+        _wcsicmp(g_passwordArchive.c_str(), path.c_str()) != 0)
+    {
+        g_password.clear();
+    }
+
+    if (g_password.empty() && g_pro.vaultAuto)
+    {
+        wstring vp;
+        if (VaultLookup(path, vp) && !vp.empty())
+        {
+            g_password = vp;
+            g_passwordArchive = path;
+        }
+    }
+    if (!g_password.empty())
+        return true;
+
+    if (!g_guiMode)
+    {
+        Line(FmtS(Tr(L"这个压缩包有密码（%s 个加密文件），请加 -p <密码> 再解压"),
+                  { std::to_wstring(encCount) }));
+        return false;
+    }
+
+    if (SendMessageW(g_hwnd, WM_APP_ASKPASS, 0, 0) != 1)
+    {
+        Line(Tr(L"这个压缩包有密码，没有密码解不开"));
+        return false;
+    }
+    g_passwordArchive = path;
+    Line(FmtS(Tr(L"这个包有 %s 个加密文件，用输入的密码解开"), { std::to_wstring(encCount) }));
+    return true;
 }
 
 // ---- 分卷压缩 / 合并
@@ -6475,7 +6702,13 @@ static void StartWork(int mode)
         for (const auto& s : items) paths.push_back(fs::path(s));
 
         int rc = 1;
-        if (mode == 0) rc = CompressMany(paths, fs::path(), true);
+        if (mode == 0)
+        {
+            rc = CompressMany(paths, fs::path(), true);
+            // 压缩时填的密码只给这次压缩用，压完就清掉，别顺手套到下一个要解的包上
+            g_password.clear();
+            g_passwordArchive.clear();
+        }
         else if (mode == 1) rc = ExtractAny(fs::path(first),
                                            sfxDest.empty() ? fs::path() : fs::path(sfxDest),
                                            !g_destFixed);
@@ -6968,7 +7201,7 @@ static const int SET_W = 620;
 static const int SET_H = 1006;
 
 // ---------------------------------------------------------------- 检查更新
-static const wchar_t* kAppVer    = L"3.0";
+static const wchar_t* kAppVer    = L"3.1";
 static const wchar_t* kReleaseUrl = L"https://github.com/XiaoChen126126/XiaoChen-Zip/releases";
 
 // "v1.9.2" / "1.9" → 数字串，方便逐段比大小

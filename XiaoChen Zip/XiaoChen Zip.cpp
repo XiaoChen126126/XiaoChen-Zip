@@ -5707,6 +5707,13 @@ static wstring g_proStatus;
 static wstring g_shotPath;
 static bool    ShotWindow(HWND h, const wstring& file);
 
+// ---- 权限（v3.0）：解压到需要管理员的位置时，用管理员身份重新打开并接着干
+static wstring g_elevZip;                 // 命令行 -xto 带进来的包
+static wstring g_elevDest;                // 以及这次要解到哪儿
+static bool    g_destFixed = false;       // 目标目录是定死的，不要再生成「xxx(2)」
+static wstring g_lastZip, g_lastDest;     // 上一次解压是谁、解到哪儿（失败时用来提权重来）
+static bool    g_lastWasExtract = false;
+
 // ---- 托盘与后台运行（v2.6）：关窗口不退出，任务在后台接着跑；失败提示等系统空闲再弹
 static const UINT WM_TRAYMSG = WM_APP + 30;
 
@@ -6167,6 +6174,17 @@ static void SetStatus(const wstring& s)
     InvalidateRect(g_hwnd, nullptr, FALSE);
 }
 
+// 把日志框里的字读出来（查「拒绝访问」这类关键句用）
+static wstring EditContent(HWND edit)
+{
+    if (!edit) return wstring();
+    int len = GetWindowTextLengthW(edit);
+    if (len <= 0) return wstring();
+    vector<wchar_t> buf((size_t)len + 2, 0);
+    GetWindowTextW(edit, buf.data(), len + 1);
+    return wstring(buf.data());
+}
+
 // 文件对话框的类型下拉，按当前语言拼（带嵌入的 \0，只能手工拼）
 static wstring BuildFilter()
 {
@@ -6284,6 +6302,108 @@ static void PickFolder()
     }
 }
 
+// ---------------------------------------------------------------- 权限与提权（v3.0）
+// 解压目标要是在 Program Files、C:\Windows 这种地方，普通权限建不出文件。
+// 先探一下能不能写；写不了就问一句，然后用管理员身份把自己重新拉起来接着干。
+
+static bool DirWritable(const fs::path& dir)
+{
+    std::error_code ec;
+    fs::path p = dir;
+    int guard = 0;
+    while (!p.empty() && !fs::exists(p, ec) && guard++ < 64)
+        p = p.parent_path();
+    if (p.empty()) return false;
+    wstring probe = (p / (L".xzprobe_" + std::to_wstring(GetTickCount64()))).wstring();
+    HANDLE h = CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    CloseHandle(h);
+    return true;
+}
+
+static bool RelaunchElevatedExtract(const wstring& zip, const fs::path& dest)
+{
+    wstring exe = ExePath();
+    wstring params = L"-xto \"" + zip + L"\" \"" + dest.wstring() + L"\"";
+    SHELLEXECUTEINFOW sei{};
+    sei.cbSize = sizeof(sei);
+    sei.fMask = SEE_MASK_NOCLOSEPROCESS;
+    sei.lpVerb = L"runas";
+    sei.lpFile = exe.c_str();
+    sei.lpParameters = params.c_str();
+    sei.nShow = SW_SHOWNORMAL;
+    if (!ShellExecuteExW(&sei))
+        return false;                 // 用户点了「否」，或者 UAC 被拒
+    if (sei.hProcess) CloseHandle(sei.hProcess);
+    return true;
+}
+
+static void StartWork(int mode);
+
+// ---------------------------------------------------------------- 发布者证书（v3.0）
+// 自签证书不被系统信任时，哪怕用管理员运行，UAC 也只会显示「未知发布者」。
+// 把内嵌的证书装进本机的「受信任根证书」和「受信任发布者」，属性页和 UAC 才会认 xiaochenky.com。
+static bool InstallTrustCert()
+{
+    HRSRC res = FindResourceW(nullptr, MAKEINTRESOURCEW(100), RT_RCDATA);
+    if (!res) return false;
+    DWORD size = SizeofResource(nullptr, res);
+    HGLOBAL gl = LoadResource(nullptr, res);
+    if (!gl || !size) return false;
+    const void* data = LockResource(gl);
+    if (!data) return false;
+
+    wchar_t tmp[MAX_PATH]{};
+    GetTempPathW(MAX_PATH, tmp);
+    wstring cer = wstring(tmp) + L"xiaochenky_xz.cer";
+    HANDLE f = CreateFileW(cer.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    DWORD wrote = 0;
+    WriteFile(f, data, size, &wrote, nullptr);
+    CloseHandle(f);
+
+    wstring cmd = L"/c certutil -addstore -f Root \"" + cer + L"\" && certutil -addstore -f TrustedPublisher \"" + cer + L"\"";
+    SHELLEXECUTEINFOW sei{};
+    sei.cbSize = sizeof(sei);
+    sei.fMask = SEE_MASK_NOCLOSEPROCESS;
+    sei.lpVerb = L"runas";
+    sei.lpFile = L"cmd.exe";
+    sei.lpParameters = cmd.c_str();
+    sei.nShow = SW_HIDE;
+    bool ok = ShellExecuteExW(&sei) != FALSE;
+    if (ok && sei.hProcess)
+    {
+        WaitForSingleObject(sei.hProcess, 20000);
+        DWORD code = 1;
+        GetExitCodeProcess(sei.hProcess, &code);
+        CloseHandle(sei.hProcess);
+        ok = (code == 0);
+    }
+    DeleteFileW(cer.c_str());
+    return ok;
+}
+
+// 解压前先看目标能不能写，能写就照旧，不能写就问要不要提权
+static bool ExtractNeedsAdmin(const wstring& zip, const fs::path& dest, bool ask)
+{
+    if (DirWritable(dest)) return false;
+    if (!ask) return true;
+    wstring msg = FmtS(Tr(L"这个位置需要管理员权限才能写入：\n%s\n\n用管理员身份重新打开本程序，"
+                          L"并把「%s」解到这里吗？"),
+                       { dest.wstring(), fs::path(zip).filename().wstring() });
+    if (MessageBoxW(g_hwnd, msg.c_str(), Tr(L"需要管理员权限"),
+                    MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON1) != IDYES)
+        return false;
+    if (RelaunchElevatedExtract(zip, dest))
+    {
+        AppendLog(Tr(L"已用管理员身份重新打开，接着解压……"));
+        PostQuitMessage(0);           // 老进程让位，别两个都在
+    }
+    return true;
+}
+
 static void StartWork(int mode)
 {
     if (g_busy) return;
@@ -6293,6 +6413,29 @@ static void StartWork(int mode)
     {
         SetStatus(Tr(L"请先选择或拖入一个文件／文件夹"));
         return;
+    }
+
+    // 解压前先探一下目标目录能不能写；写不了就问要不要用管理员身份重来（v3.0）
+    if (mode == 1)
+    {
+        wstring zipPath = g_items.front();
+        fs::path destGuess = g_sfxDest.empty() ? fs::path() : fs::path(g_sfxDest);
+        if (destGuess.empty())
+        {
+            std::error_code ec0;
+            fs::path parent = fs::path(zipPath).parent_path();
+            if (parent.empty()) parent = fs::current_path();
+            destGuess = parent / StripArchiveExt(fs::path(zipPath).filename().wstring());
+        }
+        g_lastZip = zipPath;
+        g_lastDest = destGuess.wstring();
+        g_lastWasExtract = true;
+        if (ExtractNeedsAdmin(zipPath, destGuess, true))
+            return;          // 已经提权重开（或用户放弃），这一轮不在这儿跑了
+    }
+    else
+    {
+        g_lastWasExtract = false;
     }
 
     g_busy = true;
@@ -6334,7 +6477,8 @@ static void StartWork(int mode)
         int rc = 1;
         if (mode == 0) rc = CompressMany(paths, fs::path(), true);
         else if (mode == 1) rc = ExtractAny(fs::path(first),
-                                           sfxDest.empty() ? fs::path() : fs::path(sfxDest));
+                                           sfxDest.empty() ? fs::path() : fs::path(sfxDest),
+                                           !g_destFixed);
         else if (mode == 3) rc = Repair(fs::path(first));
         else if (mode == 4) rc = ScanWithDefender(fs::path(first));
         else rc = ListContent(fs::path(first));
@@ -6580,6 +6724,32 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                             : wstring(L"XiaoChen Zip · 出错了，回来看看日志"));
         // 缩在托盘里就安安静静跑完：不弹气泡、不弹框，结果在状态栏和托盘提示里
         InvalidateRect(hwnd, nullptr, FALSE);
+
+        // 解压失败、日志里又带着「拒绝访问」→ 多半是目标目录要管理员权限，问一句提权重来
+        if (wp != 1 && g_lastWasExtract && !g_lastZip.empty())
+        {
+            g_lastWasExtract = false;               // 同一个任务只问一次
+            wstring txt = EditContent(g_edit);
+            bool denied = txt.find(L"拒绝访问") != wstring::npos ||
+                          txt.find(L"Access is denied") != wstring::npos ||
+                          txt.find(L"权限不足") != wstring::npos;
+            fs::path dest(g_lastDest);
+            if (denied && !dest.empty() && !DirWritable(dest))
+            {
+                wstring msg = FmtS(Tr(L"解压没成功：这个位置需要管理员权限才能写入：\n%s\n\n"
+                                      L"用管理员身份重新打开本程序，并把「%s」解到这里吗？"),
+                                   { dest.wstring(), fs::path(g_lastZip).filename().wstring() });
+                if (MessageBoxW(hwnd, msg.c_str(), Tr(L"需要管理员权限"),
+                                MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON1) == IDYES)
+                {
+                    if (RelaunchElevatedExtract(g_lastZip, dest))
+                    {
+                        AppendLog(Tr(L"已用管理员身份重新打开，接着解压……"));
+                        PostQuitMessage(0);
+                    }
+                }
+            }
+        }
         return 0;
 
     case WM_TIMER:
@@ -6671,10 +6841,24 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             wstring p = WideOfUtf8(u8);
             if (!p.empty())
             {
+                // v3.0：又双击了另一个压缩包 —— 没在干活的时候，直接把列表换成新打开的这个，
+                // 别让窗口里还挂着上一次那份；正忙着压缩/解压时才往后追加，免得把在跑的任务弄乱。
+                bool replaced = false;
+                if (!g_busy && !g_items.empty())
+                {
+                    g_items.clear();
+                    g_hasResult = false;
+                    replaced = true;
+                }
                 AddItemPath(p);
                 SyncItemsStatus();
-                AppendLog(FmtS(Tr(L"又点了一次程序，把「%s」接到了已经开着的这个窗口里"),
-                              { ShortName(p, 56) }));
+                InvalidateRect(hwnd, nullptr, FALSE);
+                if (replaced)
+                    AppendLog(FmtS(Tr(L"已切换到这次打开的「%s」（上一次选的内容已清掉）"),
+                                  { ShortName(p, 56) }));
+                else
+                    AppendLog(FmtS(Tr(L"又点了一次程序，把「%s」接到了已经开着的这个窗口里"),
+                                  { ShortName(p, 56) }));
             }
             RestoreFromTray();
             ForceForeground(hwnd);
@@ -6695,6 +6879,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             GetCursorPos(&pt);
             HMENU m = CreatePopupMenu();
             AppendMenuW(m, MF_STRING, 1, Tr(L"打开主界面"));
+            AppendMenuW(m, MF_STRING, 3, Tr(L"让 Windows 认识本程序（装证书）"));
             AppendMenuW(m, MF_STRING, 2, Tr(L"退出程序"));
             SetForegroundWindow(hwnd);
             int cmd = (int)TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON,
@@ -6702,6 +6887,17 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             DestroyMenu(m);
             if (cmd == 1) RestoreFromTray();
             else if (cmd == 2) QuitApp(hwnd);
+            else if (cmd == 3)
+            {
+                bool ok = InstallTrustCert();
+                MessageBoxW(hwnd,
+                            ok ? Tr(L"证书已经装好了。\n\n以后 Windows 的 UAC 提示、文件属性里的「数字签名」"
+                                     L"会显示发布者 xiaochenky.com，不再是「未知发布者」。\n"
+                                     L"（已经开着的程序还是旧提示，重新打开一次就生效。）")
+                               : Tr(L"没有装成。\n\n多半是 UAC 那一步点了「否」，或者系统拒绝了写入。\n"
+                                     L"可以右键本程序选「以管理员身份运行」，再从托盘菜单点一次。"),
+                            Tr(L"发布者证书"), MB_OK | (ok ? MB_ICONINFORMATION : MB_ICONWARNING));
+            }
             return 0;
         }
         return 0;
@@ -6772,7 +6968,7 @@ static const int SET_W = 620;
 static const int SET_H = 1006;
 
 // ---------------------------------------------------------------- 检查更新
-static const wchar_t* kAppVer    = L"2.9";
+static const wchar_t* kAppVer    = L"3.0";
 static const wchar_t* kReleaseUrl = L"https://github.com/XiaoChen126126/XiaoChen-Zip/releases";
 
 // "v1.9.2" / "1.9" → 数字串，方便逐段比大小
@@ -8450,6 +8646,18 @@ static int RunGui(const wchar_t* initialPath)
     {
         AddItemPath(initialPath);
         SyncItemsStatus();
+    }
+
+    // 提权后的第二程：把这个包接着解到刚才那个（需要管理员权限的）目录
+    if (!g_elevZip.empty())
+    {
+        AddItemPath(g_elevZip);
+        SyncItemsStatus();
+        g_sfxDest = g_elevDest;
+        g_destFixed = true;
+        AppendLog(FmtS(Tr(L"已用管理员身份重新打开，接着把「%s」解到 %s"),
+                       { fs::path(g_elevZip).filename().wstring(), g_elevDest }));
+        StartWork(1);
     }
 
     ShowWindow(g_hwnd, SW_SHOW);
@@ -12588,6 +12796,26 @@ static int RunUninstall(bool quiet)
     RegDeleteTreeW(HKEY_CURRENT_USER,
                    L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{DC745778-082C-4E80-9E52-91E668519490}_is1");
 
+    // 3.5) 装过的发布者证书也撤掉（装的时候进了「受信任根」和「受信任发布者」，
+    //      卸干净就别在系统里留一个没人用的信任项）。要写系统存储，所以走一次提权，
+    //      用户点「否」或者本来就没装过，都直接跳过，不拦着卸载。
+    {
+        wstring ccmd = L"/c certutil -delstore -f Root xiaochenky.com >nul 2>nul & "
+                       L"certutil -delstore -f TrustedPublisher xiaochenky.com >nul 2>nul";
+        SHELLEXECUTEINFOW ci{};
+        ci.cbSize = sizeof(ci);
+        ci.fMask = SEE_MASK_NOCLOSEPROCESS;
+        ci.lpVerb = L"runas";
+        ci.lpFile = L"cmd.exe";
+        ci.lpParameters = ccmd.c_str();
+        ci.nShow = SW_HIDE;
+        if (ShellExecuteExW(&ci) && ci.hProcess)
+        {
+            WaitForSingleObject(ci.hProcess, 15000);
+            CloseHandle(ci.hProcess);
+        }
+    }
+
     // 4) 设置文件
     if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, buf)))
     {
@@ -13458,6 +13686,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
             g_shotPath = CleanPath(wstring(argv[++i]));
             continue;
         }
+        // 提权重来接着解压：-xto "<包>" "<目标目录>"
+        if (a == L"-xto" && i + 2 < argc)
+        {
+            g_elevZip  = CleanPath(wstring(argv[++i]));
+            g_elevDest = CleanPath(wstring(argv[++i]));
+            continue;
+        }
         if (a == L"-x" || a == L"-l" || a == L"-r" || a == L"-s" ||
             a == L"-assoc" || a == L"-unassoc" ||
             a == L"-split" || a == L"-merge" || a == L"-sha" || a == L"-verify" ||
@@ -13476,7 +13711,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
         LocalFree(argv);
 
         // 单实例：自检模式（-shot）不参与，其余情况先看有没有已经开着的
-        if (g_shotPath.empty())
+        if (g_shotPath.empty() && g_elevZip.empty())
         {
             g_singleMutex = CreateMutexW(nullptr, FALSE, L"XiaoChenZip.SingleInstance.v1");
             if (g_singleMutex && GetLastError() == ERROR_ALREADY_EXISTS)

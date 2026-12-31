@@ -304,10 +304,10 @@
     <!-- ================= Hero ================= -->
     <section class="hero" style="padding-top:88px">
       <div>
-        <span class="pill"><span class="dot"></span> v2.9 · 2026-12-30 发布</span>
+        <span class="pill"><span class="dot"></span> v3.0 · 2026-12-31 发布</span>
         <h1>解压这件小事，<br><span class="grad">不该这么麻烦。</span></h1>
         <p class="lead">
-          一个 <b>933 KB</b> 的 Windows 压缩工具。解压 <b>50+ 种格式</b>，压缩 <b>18 种格式</b>，
+          一个 <b>948 KB</b> 的 Windows 压缩工具。解压 <b>50+ 种格式</b>，压缩 <b>18 种格式</b>，
           双击就能看清包里有什么，解之前让 <b>微软 Defender</b> 先扫一遍。
         </p>
         <div class="btns">
@@ -495,7 +495,11 @@
 
       <div class="timeline">
         <div class="tl now reveal">
-          <div class="v">v2.9 <em>当前</em></div>
+          <div class="v">v3.0 <em>当前</em></div>
+          <p>三件事一起改。一是往需要管理员权限的地方解压（Program Files、Windows 目录、系统盘的根）：以前是解到一半报「拒绝访问」就停在那里，现在点下去先探一下那个位置能不能写，不能写就问一句「用管理员身份重新打开、把这个包解到这里吗」，你点「是」，它会自己提权重开、把同一个包接着解完，不用再选一遍。二是窗口不再死记第一个包：以前先开 A、再双击 B，界面上还是 A，B 只是接到列表里；现在只要没在压缩 / 解压，新打开的包直接顶掉旧列表，预览卡、日志都换成这一个——正在干活的时候仍然保留旧列表，不打断手头的活。三是「未知发布者」：根子不在管理员权限，而是自签证书没被系统信任。现在安装时会把证书写进「受信任根证书」和「受信任发布者」，属性页和 UAC 里显示的就是 xiaochenky.com；要是绿色版或者老版本装的，托盘右键多了「让 Windows 认识本程序（装证书）」，点一下补装；卸载时这枚证书也一并撤掉。</p>
+        </div>
+        <div class="tl reveal">
+          <div class="v">v2.9</div>
           <p>压缩和解压终于有真实进度了。以前进度条是块原地打转的假动画，现在整条按实际完成度往前填，状态行右边写着百分比、已经处理了多少 / 一共多少、当前速度、还剩多久；窗口标题和托盘提示也跟着变成「压缩中 57%」。压到一半缩进托盘，它不再弹气泡也不弹框，就在托盘里安安静静跑完；每次打开程序，只在第一次缩到托盘时提示一句，不会反复打扰。</p>
         </div>
         <div class="tl reveal">
@@ -565,33 +569,33 @@
         <p class="sec-sub">三样东西：要全部历史版本就下第一个 zip；只想用最新的，装安装包或拿绿色版。签名证书是自签的（发布者 xiaochenky.com），首次运行 Windows 可能提示“未知发布者”，点“更多信息 → 仍要运行”即可。</p>
 
         <div class="dl-grid">
-          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-AllVersions-v1.4-v2.9.zip">
+          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-AllVersions-v1.4-v3.0.zip">
             <div class="top">
               <span class="name">全部版本 · 压缩包</span>
               <span class="badge">zip · 17 个版本</span>
             </div>
-            <div class="desc">点它下载的是 <b>一个 zip 压缩包</b>，不是安装包。里面装着 v1.4 到 v2.9 全部 17 个版本、27 个文件，每个版本一个文件夹，从旧到新排好，另附 <code>版本说明.txt</code>（各版本改了什么、每个文件的 SHA256 都在里面）。</div>
-            <div class="file">XiaoChen-Zip-AllVersions-v1.4-v2.9.zip · 34,859,650 字节</div>
-            <div class="sha">SHA256 ac3e98124e4c759899cf2d3a9fb07addca7a6aebda39f6290c4ea1d04a475e90</div>
+            <div class="desc">点它下载的是 <b>一个 zip 压缩包</b>，不是安装包。里面装着 v1.4 到 v3.0 全部 17 个版本、29 个文件，每个版本一个文件夹，从旧到新排好，另附 <code>版本说明.txt</code>（各版本改了什么、每个文件的 SHA256 都在里面）。</div>
+            <div class="file">XiaoChen-Zip-AllVersions-v1.4-v3.0.zip · 37,671,998 字节</div>
+            <div class="sha">SHA256 e14d5da9df0d37edf79f76fa17cd67942927dfecdc894fc7fad3c74f8adc3491</div>
           </a>
 
-          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-v2.9-Setup-signed.exe">
+          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-v3.0-Setup-signed.exe">
             <div class="top">
               <span class="name">最新版安装包</span>
               <span class="badge">推荐</span>
             </div>
-            <div class="desc">只装最新的 v2.9：Inno Setup 标准安装向导，选语言、选路径、下一步下一步。装到 Program Files，建桌面和开始菜单快捷方式，并自动把压缩包关联到这个程序（不会再弹安装向导）。</div>
-            <div class="file">XiaoChen-Zip-v2.9-Setup-signed.exe · 2,847,912 字节</div>
-            <div class="sha">SHA256 0d985d5fb0197fc48700f03a63f1cd973a956e48a90a39d2e5f7fe3d0eefbed8</div>
+            <div class="desc">只装最新的 v3.0：Inno Setup 标准安装向导，选语言、选路径、下一步下一步。装到 Program Files，建桌面和开始菜单快捷方式，自动把压缩包关联到这个程序（不会再弹安装向导），并把发布者证书装进系统，装完属性页就显示 xiaochenky.com。</div>
+            <div class="file">XiaoChen-Zip-v3.0-Setup-signed.exe · 2,852,056 字节</div>
+            <div class="sha">SHA256 168f6f10ddef20aa4f608a7fbb4c46ac2a3fde619a6bc374af6536720df7f758</div>
           </a>
 
-          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-v2.9-Portable-signed.exe">
+          <a class="dl-card" href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases/download/latest-all/XiaoChen-Zip-v3.0-Portable-signed.exe">
             <div class="top">
               <span class="name">最新版绿色版</span>
               <span class="badge">免安装</span>
             </div>
             <div class="desc">单文件，放哪都能跑，不写注册表也不建快捷方式。放 U 盘里带着走。</div>
-            <div class="file">XiaoChen-Zip-v2.9-Portable-signed.exe · 955,680 字节</div>
+            <div class="file">XiaoChen-Zip-v3.0-Portable-signed.exe · 970,528 字节</div>
             <div class="sha">SHA256 d9ed460ba5a1dc5c96e525ff46fecdd39f0454d6708e9d1b65f6aad5a68a8551</div>
           </a>
         </div>
@@ -601,7 +605,7 @@
 
   <footer>
     <div class="wrap">
-      <div>© 2026 XiaoChen · XiaoChen Zip v2.9</div>
+      <div>© 2026 XiaoChen · XiaoChen Zip v3.0</div>
       <div>
         <a href="https://github.com/XiaoChen126126/XiaoChen-Zip/releases" target="_blank" rel="noopener">全部版本</a>
         &nbsp;·&nbsp;

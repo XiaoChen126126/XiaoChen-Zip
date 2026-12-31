@@ -7,7 +7,7 @@
 ;       程序里还能在「设置」里切换全部 15 种界面语言（含越南语、印尼语）。
 
 #define AppName "XiaoChen Zip"
-#define AppVersion "2.9"
+#define AppVersion "3.0"
 #define AppPublisher "xiaochenky.com"
 #define AppExeName "XiaoChen Zip.exe"
 ; 卸载走程序自己的 -uninstall，不再生成 4 MB 的 unins000.exe
@@ -143,6 +143,9 @@ Source: "..\XiaoChen Zip\x64\Release\XiaoChen Zip.exe"; DestDir: "{app}"; Flags:
 ; 卸载程序是自研的小 exe（211 KB，带垃圾桶图标），Inno 自己的 unins000 有 4 MB 多，不用它
 Source: "..\Uninst\x64\Release\uninst.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "使用说明.txt"; DestDir: "{app}"; Flags: ignoreversion
+; 发布者证书：安装时装进系统的「受信任根」和「受信任发布者」，
+; 这样属性页和 UAC 里显示的就是 xiaochenky.com，而不是「未知发布者」
+Source: "..\XiaoChen Zip\xiaochenky.cer"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
 ; 老版本留下的 Inno 卸载程序，装新版本时清掉（4 MB 多，用不着了）
@@ -204,6 +207,9 @@ Filename: "{userappdata}\XiaoChen Zip\settings.ini"; Section: "general"; Key: "l
 [Run]
 ; 先让程序把「打开方式」注册成安装目录里的这个程序（不是安装包自己），否则双击压缩包会弹安装向导
 Filename: "{app}\{#AppExeName}"; Parameters: "-assoc"; Flags: runhidden waituntilterminated
+; 装发布者证书（安装过程本身已经是管理员，直接静默装，不额外弹窗）
+Filename: "certutil.exe"; Parameters: "-addstore -f Root ""{app}\xiaochenky.cer"""; Flags: runhidden
+Filename: "certutil.exe"; Parameters: "-addstore -f TrustedPublisher ""{app}\xiaochenky.cer"""; Flags: runhidden
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
 
 [End of file.]
